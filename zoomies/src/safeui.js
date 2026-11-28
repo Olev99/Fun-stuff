@@ -17,6 +17,15 @@ export class SafeUI {
     $('bk-copy').addEventListener('click', () => this._copy());
     $('bk-share').hidden = typeof navigator.share !== 'function';
     $('bk-share').addEventListener('click', () => navigator.share({ title: 'Zoomies backup', text: $('bk-code').value }).catch(() => {}));
+    $('bk-file').addEventListener('click', () => this._saveFile());
+    $('bk-open').addEventListener('click', () => $('bk-pick').click());
+    $('bk-pick').addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      e.target.value = '';
+      if (!f || f.size > 4e6) return;
+      $('bk-paste').value = (await f.text()).trim();
+      this._check();
+    });
     $('bk-check').addEventListener('click', () => this._check());
     $('bk-paste').addEventListener('input', () => this._clearPreview());
     $('bk-merge').addEventListener('click', () => this._apply('merge'));
@@ -106,6 +115,18 @@ export class SafeUI {
     }
     b.textContent = ok ? 'Copied!' : 'Press and hold to copy';
     setTimeout(() => { b.textContent = 'Copy'; }, 2000);
+  }
+
+  // The same code as a small text file, for people who would rather keep a file than paste text.
+  _saveFile() {
+    const a = document.createElement('a');
+    const url = URL.createObjectURL(new Blob([$('bk-code').value], { type: 'text/plain' }));
+    a.href = url;
+    a.download = `zoomies-backup-${new Date().toISOString().slice(0, 10)}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
   _clearPreview() {

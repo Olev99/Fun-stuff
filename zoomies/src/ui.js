@@ -75,7 +75,7 @@ export class UI {
         else if (action === 'profile') this.profileScreen();
         else if (action === 'gumball') app.gumballUI.open('title');
         else if (action === 'wheel') app.wheelHost.open('title');
-        else if (action === 'about') app.safeUI.open('about');
+        else if (action === 'about' || action === 'restore') app.safeUI.open(action);
         else if (action === 'story') app.startIntro();
         else if (action === 'resume') app.resumeCup();
         else { this.mode = action; this.charSelect(); }

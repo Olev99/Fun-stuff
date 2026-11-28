@@ -103,7 +103,7 @@ export class Pwa {
       s.installShown = true;
       saveSettings(s);
       this._show('install', 'Keep your progress safe', 'iPhone can wipe a website\'s saved data after a week unused. Add Zoomies to your Home Screen to keep it, and to play full screen and offline.', 'Got it', '', ['Tap the <b>Share</b> button in Safari', 'Tap <b>Add to Home Screen</b>']);
-    } else if (!isStandalone() && chaptersDone(c) >= 1 && now - (s.nudgeAt || 0) > 14 * DAY && now - (s.backupAt || 0) > 14 * DAY) {
+    } else if (chaptersDone(c) >= 1 && now - (s.nudgeAt || 0) > 14 * DAY && now - (s.backupAt || 0) > 14 * DAY) {
       s.nudgeAt = now;
       saveSettings(s);
       this._show('backup', 'Back up your progress', 'Your Career lives only on this device. A backup code keeps it safe.', 'Back up now', 'Later');

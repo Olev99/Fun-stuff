@@ -1,5 +1,5 @@
 {
- "v": "ecb431a",
+ "v": "d8e1ec3",
  "urls": [
   "index.html",
   "version.json",
@@ -51,9 +51,9 @@
   "src/post.js?v=275812a2",
   "src/prizes.js?v=d0bd0c6d",
   "src/profile.js?v=d873c7bd",
-  "src/pwa.js?v=9f2ff847",
+  "src/pwa.js?v=bed58c2f",
   "src/race.js?v=26c1e433",
-  "src/safeui.js?v=2b0684a1",
+  "src/safeui.js?v=ce8fe585",
   "src/settings.js?v=2c5710db",
   "src/showroom.js?v=9c1ffc89",
   "src/skids.js?v=d3412579",
@@ -61,7 +61,7 @@
   "src/textures.js?v=3788ad43",
   "src/track.js?v=1205e3cc",
   "src/tracks.js?v=0b41fa15",
-  "src/ui.js?v=62beab3d",
+  "src/ui.js?v=d7545eca",
   "src/util.js?v=a73dbefb",
   "src/weather.js?v=ee78c56b",
   "src/weekly.js?v=2e44e8c7",

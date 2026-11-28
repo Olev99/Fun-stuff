@@ -217,6 +217,11 @@ await S.page.waitForSelector('#bk-out:not([hidden])');
 const code = await S.page.inputValue('#bk-code');
 check('Make my code fills the box', /^ZB1\./.test(code), (await S.page.textContent('#bk-size')));
 await shot(S.page, 'release-backup-phone');
+const dl = S.page.waitForEvent('download', { timeout: 5000 });
+await S.page.tap('#bk-file');
+const dlf = await dl;
+const dlText = readFileSync(await dlf.path(), 'utf8');
+check('Save as file downloads the same code as a .txt', /^zoomies-backup-\d{4}-\d\d-\d\d\.txt$/.test(dlf.suggestedFilename()) && dlText === code, dlf.suggestedFilename());
 await S.page.fill('#bk-paste', built.full);
 await S.page.tap('#bk-check');
 await S.page.waitForSelector('#bk-preview:not([hidden])');
@@ -344,7 +349,23 @@ await I.ctx.close();
 const SA = await open({ userAgent: IPHONE }, BASE, () => { Object.defineProperty(navigator, 'standalone', { value: true, configurable: true }); });
 await SA.page.evaluate(() => { window.zoomies.career.stats.races = 3; window.zoomies.toTitle(); });
 check('no card when already on the Home Screen', (await SA.page.evaluate(() => document.getElementById('pwa-note').hidden)));
+await SA.page.evaluate((id) => { window.zoomies.career.done[id] = true; window.zoomies.toTitle(); }, bossId);
+await SA.page.waitForTimeout(300);
+check('Home Screen installs get the backup reminder too', (await SA.page.evaluate(() => { const n = document.getElementById('pwa-note'); return n.hidden ? '' : n.dataset.kind; })) === 'backup');
 await SA.ctx.close();
+// the very first screen offers Restore
+const FR = await open();
+await shot(FR.page, 'release-first-run-title');
+check('first-run title shows "Have a backup code? Restore"', await FR.page.isVisible('#scr-title .restore-link'));
+await FR.page.tap('#scr-title .restore-link');
+await FR.page.waitForTimeout(300);
+check('it opens the Restore box', await FR.page.isVisible('#scr-backup') && await FR.page.isVisible('#bk-paste'));
+await FR.page.tap('#scr-backup [data-go="close"]');
+await FR.page.waitForTimeout(200);
+check('Done returns to the title', await FR.page.isVisible('#scr-title'));
+await FR.page.evaluate(() => { window.zoomies.settings.introDone = true; window.zoomies.toTitle(); });
+check('the link is gone once the intro is done', !(await FR.page.isVisible('#scr-title .restore-link')));
+await FR.ctx.close();
 
 // ============ 5. service worker: offline play, updates, safety valves ============
 console.log('--- service worker');
