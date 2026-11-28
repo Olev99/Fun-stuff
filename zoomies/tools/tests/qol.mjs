@@ -67,6 +67,41 @@ for (const touch of [true, false]) {
   await step(p, 0.1);
   check(`${tag}: a new race can show it again (stuck)`, /Stuck/.test((await vis()).text));
   await p.context().close();
+
+  // ---------------- 2. incoming-attack warning ----------------
+  p = await open(touch);
+  await toRace(p);
+  await step(p, 2);
+  const beeps = () => p.evaluate(() => window.__beeps);
+  await p.evaluate(() => { window.__beeps = 0; const a = window.zoomies, orig = a.audio.play.bind(a.audio); a.audio.play = (n, x) => { if (n === 'warn') window.__beeps++; return orig(n, x); }; });
+  // a Bumper Ball from a rival, 30 m behind and to the left, coming at us
+  const fire = () => p.evaluate(() => {
+    const r = window.zoomies.race, k = r.player, rival = r.karts.find((q) => q !== k);
+    const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw), lx = fz, lz = -fx; // +x is to the left of a kart facing +z, so left = (fz, -fx)
+    const pr = r.items.addProjectile('ball', rival, k.pos.x - fx * 30 + lx * 4, k.pos.z - fz * 30 + lz * 4, fx * 60 - lx * 5, fz * 60 - lz * 5);
+    pr.vel.set(fx * 60 - lx * 5, 0, fz * 60 - lz * 5);
+    pr.grace = 0;
+    return pr.id;
+  });
+  await fire();
+  await step(p, 0.1);
+  const w = () => p.evaluate(() => { const e = document.getElementById('hud-warn'); return { shown: !e.hidden, left: parseFloat(e.style.left), top: parseFloat(e.style.top) }; });
+  let wv = await w();
+  check(`${tag}: a ball coming from behind shows a marker at the bottom edge`, wv.shown && wv.top >= 70, JSON.stringify(wv));
+  check(`${tag}: and beeps once`, (await beeps()) === 1, String(await beeps()));
+  await shot(p, `qol/warn-${tag}.png`);
+  await p.evaluate(() => { const r = window.zoomies.race; for (const q of [...r.items.projectiles]) r.items.projectiles.splice(r.items.projectiles.indexOf(q), 1), r.items.group.remove(q.mesh); });
+  await step(p, 0.1);
+  check(`${tag}: the marker goes when the threat is gone`, !(await w()).shown);
+  await p.evaluate(() => { window.zoomies.settings.attackWarn = 'visual'; });
+  await fire(); await step(p, 0.1);
+  check(`${tag}: Visual only: marker but no new beep`, (await w()).shown && (await beeps()) === 1);
+  await p.evaluate(() => { window.zoomies.settings.attackWarn = 'off'; });
+  await step(p, 0.1);
+  check(`${tag}: Off: no marker`, !(await w()).shown);
+  await p.evaluate(() => { window.zoomies.ui.overlay('settings', 'title'); });
+  check(`${tag}: Settings has the warnings row`, await p.isVisible('#set-awarn') && (await p.$$eval('#set-awarn button', (b) => b.map((x) => x.textContent))).join() === 'Full,Visual,Off');
+  await p.context().close();
 }
 
 await b.close();

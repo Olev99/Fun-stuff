@@ -253,6 +253,7 @@ How it works:
 - **Steering assist:** Off, Light or Strong in Settings (new saves start on Light). It nudges the steering along the road and away from walls without taking over, and backs off when you aim for a shortcut.
 - **Screen shake:** Off, Low or Normal in Settings.
 - **Track events:** Off, Normal or Wild in Settings, and Event warnings Full or Short (see Track events above).
+- **Incoming-attack warnings:** when a thrown or homing item (Bumper Ball, Boomerang, Gum Bomb, Firework, a Buzz Bee that has locked on) is about to hit you, a red marker appears at the screen edge on the side it is coming from, with a short double beep for each new one. Settings: Full, Visual (no beep) or Off. The marker stops pulsing if your device asks for reduced motion, and the beep follows the sound-effects switch.
 - **Name tags:** the other karts show their name and current place above them, so you can see when you pass someone. In online races, friends get big tags in their kart colour that show from far away; computer racers get small tags up close. Settings switches tags between Everyone, Friends and Off.
 - **Shortcuts:** look for gaps in the wall, stacked crates and odd side paths. The sandy or candy-floss ones are mostly slow unless you hit them with a boost (Snowmobile Trail and Dune Surf, in both directions, still pay off without one).
 - **Gems:** each one adds a little top speed, up to 10. Getting hit drops 3.
