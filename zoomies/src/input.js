@@ -17,7 +17,8 @@ export class Input {
     this.keySteer = 0; // keyboard steering, eased in and out
     this.wheel = null; // a phone paired as a steering wheel (see wheel.js)
     this.pad = { steer: 0, drift: false, item: false, brake: false, back: false, a: false, b: false, start: false, aim: 0 };
-    this.padEdges = { a: false, b: false, start: false };
+    this.padEdges = { a: false, b: false, start: false, nav: null }; // nav: the d-pad or stick direction pressed this frame (with key repeat), for menus
+    this.navHeld = { dir: null, at: 0 };
     this.tilt = { listening: false, angle: 0, smooth: 0, events: 0, lastT: 0, flip: 1, gsy: -1 };
     this.enabled = false;
     this._onOrient = this._onOrient.bind(this);
@@ -215,6 +216,7 @@ export class Input {
     for (const g of pads) if (g && g.connected && g.mapping === 'standard') { gp = g; break; }
     if (!gp) for (const g of pads) if (g && g.connected) { gp = g; break; }
     const was = { a: P.a, b: P.b, start: P.start };
+    let nav = null;
     if (!gp) {
       P.steer = 0; P.drift = P.item = P.brake = P.back = P.a = P.b = P.start = false; P.aim = 0;
     } else {
@@ -232,10 +234,14 @@ export class Input {
       P.aim = y < -0.5 || btn(12) ? 1 : y > 0.5 || btn(13) ? -1 : 0;
       P.a = btn(0); P.b = btn(1); P.start = btn(9);
       this.padActive = true;
+      const dir = btn(12) || y < -0.6 ? 'up' : btn(13) || y > 0.6 ? 'down' : btn(14) || x < -0.6 ? 'left' : btn(15) || x > 0.6 ? 'right' : null;
+      const now = performance.now(), H = this.navHeld;
+      if (dir !== H.dir) { H.dir = dir; H.at = now + 420; nav = dir; } else if (dir && now >= H.at) { H.at = now + 140; nav = dir; }
     }
     this.padEdges.a = P.a && !was.a;
     this.padEdges.b = P.b && !was.b;
     this.padEdges.start = P.start && !was.start;
+    this.padEdges.nav = nav;
   }
 
   read(dt) {

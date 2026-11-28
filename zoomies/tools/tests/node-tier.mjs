@@ -97,6 +97,18 @@ for (const [name, mut] of [
   ['fractional slot', (c) => { c.humans[0].slot = 0.5; return c; }], ['id not a string', (c) => { c.humans[0].id = 7; return c; }],
 ]) check(`validStart refuses ${name}`, N.validStart(mut(good())) === false);
 
+// ---- menu navigation: nearest control in the pressed direction ----
+const { pickNext } = await src('padnav.js');
+{
+  const r = (x, y) => ({ x, y, w: 100, h: 40 });
+  const grid = [r(0, 0), r(120, 0), r(0, 60), r(120, 60), r(0, 120)]; // 2 columns, 3 rows
+  check('pickNext right', pickNext(grid, 0, 'right') === 1);
+  check('pickNext down', pickNext(grid, 0, 'down') === 2 && pickNext(grid, 3, 'down') === 4 && pickNext(grid, 1, 'down') === 3);
+  check('pickNext up and left', pickNext(grid, 4, 'up') === 2 && pickNext(grid, 1, 'left') === 0);
+  check('pickNext stops at an edge', pickNext(grid, 0, 'left') === -1 && pickNext(grid, 0, 'up') === -1 && pickNext(grid, 4, 'down') === -1);
+  check('pickNext prefers the same row over a far column', pickNext([r(0, 0), r(130, 4), r(0, 300)], 0, 'right') === 1);
+}
+
 console.log(`node tier: ${checks} checks in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 console.log('errors', fails);
 process.exit(fails ? 1 : 0);

@@ -36,6 +36,7 @@ import {
   loadCareer, saveCareer, newCareer, resetCareer as clearCareer, eventById, modOf, rivalFor, playerLoadout, paintById, aiLoadouts, applyResult, evPlan, evSeedFor,
 } from './career.js';
 import { kitOf } from './workshop.js';
+import { moveFocus, nudge } from './padnav.js';
 
 const POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
 
@@ -150,6 +151,7 @@ class App {
     document.addEventListener('touchstart', () => {}, { passive: true });
     // Any tap unlocks (or, after a phone call or app switch, revives) audio.
     const kick = () => { if (!this.paused && !this.audio.ready) this.audio.unlock(); };
+    addEventListener('pointerdown', () => document.body.classList.remove('padnav'), true);
     for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(ev, kick, { capture: true, passive: true });
     document.addEventListener('dblclick', (e) => e.preventDefault());
     addEventListener('keydown', (e) => this.onKey(e));
@@ -217,8 +219,14 @@ class App {
       return;
     }
     if (!scr) return;
-    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
-      const b = scr.querySelector('.btn.hot:not([hidden]):not(:disabled)');
+    const ARROWS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+    if (ARROWS[e.code] && e.target.tagName !== 'SELECT' && e.target.tagName !== 'TEXTAREA') {
+      if (e.preventDefault) e.preventDefault();
+      if (!nudge(document.activeElement, ARROWS[e.code])) moveFocus(scr, ARROWS[e.code]);
+    } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      const f = document.activeElement;
+      // After arrow or d-pad navigation, Enter and A press the focused control; otherwise the screen's main button.
+      const b = document.body.classList.contains('padnav') && f && scr.contains(f) && f.matches('button, a[href], input[type=checkbox]') ? f : scr.querySelector('.btn.hot:not([hidden]):not(:disabled)');
       if (b) { e.preventDefault(); b.click(); }
     } else if (e.code === 'Escape') {
       const b = scr.querySelector('[data-go="back"]:not([hidden]), [data-go="close"]:not([hidden]), [data-go="menu"]:not([hidden])');
@@ -1430,11 +1438,13 @@ class App {
     const inp = this.input;
     inp.pollPad();
     const E = inp.padEdges;
-    if (!E.a && !E.b && !E.start) return;
+    if (!E.a && !E.b && !E.start && !E.nav) return;
     const scr = document.querySelector('#ui > .screen:not([hidden])');
     const key = (code) => this.onKey({ code, target: document.body, preventDefault() {} });
     if (E.start) key('Escape');
-    else if (scr && E.a) key('Enter');
+    else if (scr && E.nav) {
+      if (!nudge(document.activeElement, E.nav)) moveFocus(scr, E.nav);
+    } else if (scr && E.a) key('Enter');
     else if (scr && E.b) key('Escape');
   }
 

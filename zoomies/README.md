@@ -182,7 +182,7 @@ Hold the phone sideways like a steering wheel and turn it to steer. **Settings**
 It's the same game, and it notices when it's opened on a Mac or another computer:
 
 - **Keyboard:** ← → steer (a tap is a nudge, holding is full lock), SPACE drifts, E uses items (hold ↑ or ↓ to throw ahead or behind), ↓ brakes and reverses, Q looks back and ESC pauses. Gas is automatic. In menus, ENTER picks the highlighted button and ESC goes back.
-- **Game controllers:** PlayStation, Xbox and Switch Pro controllers work. The stick steers, R drifts, L uses items, B brakes, Y looks back and Start pauses. A and B work the menus.
+- **Game controllers:** PlayStation, Xbox and Switch Pro controllers work. The stick steers, R drifts, L uses items, B brakes, Y looks back and Start pauses. In the menus the d-pad or stick (and the arrow keys on a keyboard) move a highlighted outline between buttons, A presses the highlighted button (or the screen's main button before you have moved), and B goes back; left and right change a slider or picker.
 - **Your phone as a steering wheel:** tap **📱 Phone as a wheel** on the title screen and point the iPhone's camera at the QR code (or open the game on the phone and type the code in Settings). Hold the phone sideways and tilt it to steer. Its big buttons drift, use items, brake and look back, and **OK**, **Back** and **II** work the menus on the Mac. The phone shows your place, lap and item. If the phone disconnects mid-race, the game pauses.
 - **Max graphics:** Auto picks Max on a computer.
   - Shadows at 4096 px over a wider area, and sun shafts through trees and scenery.
@@ -288,6 +288,7 @@ zoomies/
   src/ledger.js       the save ledger: per-device counters, merging, safe storage writes
   src/backup.js       backup codes: build, read (hostile input) and restore
   src/pwa.js          persistent storage, service worker registration, title-screen notes
+  src/padnav.js       menu navigation with a controller d-pad, stick or arrow keys
   src/safeui.js       the Backup and About screens
   sw.js               service worker: offline cache and safe updates (file list in precache.json, written by tools/stamp.mjs)
   src/race.js         race loop, laps, positions, collisions, camera, network sync
