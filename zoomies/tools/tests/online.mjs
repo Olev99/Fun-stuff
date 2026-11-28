@@ -28,7 +28,7 @@ console.log('B players:', await B.$$eval('#lobby-players .pl:not(.empty)', els =
 await B.tap('#scr-lobby [data-go="char"]'); await B.waitForTimeout(800);
 await B.tap('#char-grid .card:nth-child(7)'); await B.waitForTimeout(300);
 await B.tap('#scr-char [data-go="next"]'); await B.waitForTimeout(1000);
-await A.tap('#lobby-settings [data-lb="track-next"]'); await A.waitForTimeout(800);
+await A.selectOption('#lobby-settings select[data-lb="track"]', 'coral'); await A.waitForTimeout(800);
 console.log('A players after pick:', await A.$$eval('#lobby-players .pl:not(.empty)', els => els.map(e => e.textContent)));
 await A.screenshot({ path: 'mp-lobby-host.png' });
 await B.screenshot({ path: 'mp-lobby-guest.png' });

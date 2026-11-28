@@ -25,6 +25,12 @@ const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const STAT_NAMES = [['speed', 'Speed'], ['accel', 'Accel'], ['handling', 'Handling'], ['weight', 'Weight']];
 
+// The lobby's track list: a native picker (a wheel on iPhone), tracks first, then the battle arenas.
+const trackOptions = (cur) => {
+  const o = (t) => `<option value="${t.id}"${t.id === cur ? ' selected' : ''}>${esc(t.name)}</option>`;
+  return `<optgroup label="Tracks">${TRACKS.map(o).join('')}</optgroup><optgroup label="Balloon Battle">${ARENAS.map(o).join('')}</optgroup>`;
+};
+
 export class UI {
   constructor(app) {
     this.app = app;
@@ -961,13 +967,12 @@ export class UI {
     const cfg = ses.lobby;
     const def = trackById(cfg.track);
     // The host's picker runs through the tracks, then the battle arenas.
-    const label = def.arena ? `🎈 ${def.name}` : `${def.name}${cfg.reverse ? ' ⟲' : ''}`;
     const cls = { chill: 'Chill', zoom: 'Zoom', turbo: 'Turbo' }[cfg.speedClass];
     const dif = { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[cfg.difficulty];
     if (ses.isHost) {
       $('lobby-status').textContent = `${ses.players.length} of 4 players`;
       $('lobby-settings').innerHTML = `
-        <div class="row"><span class="lbl">${def.arena ? 'Battle' : 'Track'}</span><div class="picker"><button data-lb="track-prev" aria-label="Previous track">◀</button><span>${label}</span><button data-lb="track-next" aria-label="Next track">▶</button></div></div>
+        <div class="row"><span class="lbl">Track</span><select data-lb="track" aria-label="Track">${trackOptions(cfg.track)}</select></div>
         <div class="row"><span class="lbl">Speed</span><div class="seg">${['chill', 'zoom', 'turbo'].map((c) => `<button data-lb="cls-${c}" class="${cfg.speedClass === c ? 'on' : ''}">${c[0].toUpperCase() + c.slice(1)}</button>`).join('')}</div></div>
         <div class="row"><span class="lbl">Computer racers</span><div class="seg">${['off', 'easy', 'normal', 'hard'].map((d) => `<button data-lb="ai-${d}" class="${(d === 'off' ? !cfg.ai : cfg.ai && cfg.difficulty === d) ? 'on' : ''}">${d[0].toUpperCase() + d.slice(1)}</button>`).join('')}</div></div>
         ${def.arena ? '' : `<div class="row"><span class="lbl">Reverse</span><label class="toggle"><input type="checkbox" data-lb="reverse" ${cfg.reverse ? 'checked' : ''} aria-label="Reverse"></label></div>`}`;
@@ -981,20 +986,19 @@ export class UI {
       this._lobbyBound = true;
       $('lobby-settings').addEventListener('click', (e) => {
         const b = e.target.closest('[data-lb]');
-        if (!b || !app.session || !app.session.isHost || b.tagName === 'INPUT') return;
+        if (!b || !app.session || !app.session.isHost || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
         app.audio.play('select');
         const v = b.dataset.lb;
-        const L = app.session.lobby;
-        const all = [...TRACKS, ...ARENAS];
-        const idx = all.findIndex((t) => t.id === L.track);
-        if (v === 'track-prev') app.session.setLobby({ track: all[(idx - 1 + all.length) % all.length].id });
-        else if (v === 'track-next') app.session.setLobby({ track: all[(idx + 1) % all.length].id });
-        else if (v.startsWith('cls-')) app.session.setLobby({ speedClass: v.slice(4) });
+        if (v.startsWith('cls-')) app.session.setLobby({ speedClass: v.slice(4) });
         else if (v === 'ai-off') app.session.setLobby({ ai: false });
         else if (v.startsWith('ai-')) app.session.setLobby({ ai: true, difficulty: v.slice(3) });
         app.previewTrack(app.session.lobby.track, app.session.lobby.reverse);
       });
       $('lobby-settings').addEventListener('change', (e) => {
+        if (e.target.dataset.lb === 'track' && app.session && app.session.isHost && [...TRACKS, ...ARENAS].some((t) => t.id === e.target.value)) {
+          app.session.setLobby({ track: e.target.value });
+          app.previewTrack(app.session.lobby.track, app.session.lobby.reverse);
+        }
         if (e.target.dataset.lb === 'reverse' && app.session && app.session.isHost) {
           app.session.setLobby({ reverse: e.target.checked });
           app.previewTrack(app.session.lobby.track, app.session.lobby.reverse);
