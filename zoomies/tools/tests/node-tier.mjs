@@ -109,6 +109,28 @@ const { pickNext } = await src('padnav.js');
   check('pickNext prefers the same row over a far column', pickNext([r(0, 0), r(130, 4), r(0, 300)], 0, 'right') === 1);
 }
 
+// ---- stuck-player hint: once per race, only after several seconds of trouble ----
+{
+  const H = await src('helphint.js');
+  const k = (o = {}) => ({ finished: false, respawnT: 0, offroad: false, grounded: true, wrongWay: 0, stuck: 0, ...o });
+  const run = (h, kart, secs, dt = 0.1) => { let r = null; for (let t = 0; t < secs; t += dt) r = h.tick(kart, dt, true); return r; };
+  let h = new H.HelpHint();
+  check('hint: quiet on a normal drive', run(h, k(), 20) === null);
+  check('hint: wrong way shows after the threshold', run(h, k({ wrongWay: 3 }), 0.2) === 'wrong');
+  check('hint: it goes away once the trouble clears', run(h, k(), 3) === null);
+  check('hint: and never comes back in the same race', run(h, k({ stuck: 2 }), 1) === null && run(h, k({ wrongWay: 4 }), 1) === null);
+  h.reset();
+  check('hint: a new race can show it again', run(h, k({ stuck: 2 }), 0.2) === 'stuck');
+  h = new H.HelpHint();
+  check('hint: off road needs 4 s in a row', run(h, k({ offroad: true }), 3.5) === null && run(h, k({ offroad: true }), 1) === 'off');
+  h = new H.HelpHint();
+  check('hint: not while inactive, finished or respawning', h.tick(k({ wrongWay: 9 }), 1, false) === null && h.tick(k({ wrongWay: 9, finished: true }), 1, true) === null && h.tick(k({ wrongWay: 9, respawnT: 1 }), 1, true) === null);
+  h = new H.HelpHint();
+  run(h, k({ wrongWay: 3 }), 0.2);
+  check('hint: hides itself after 7 s even if the trouble stays', run(h, k({ wrongWay: 3 }), 8) === null);
+  check('hint arrow points along the road', H.arrowDeg(0, 0, 1) === 0 && Math.abs(H.arrowDeg(0, 0, -1)) === 180 && H.arrowDeg(Math.PI / 2, 0, 1) === 90 && H.arrowDeg(-Math.PI / 2, 0, 1) === -90);
+}
+
 console.log(`node tier: ${checks} checks in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 console.log('errors', fails);
 process.exit(fails ? 1 : 0);

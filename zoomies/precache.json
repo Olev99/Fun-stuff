@@ -1,5 +1,5 @@
 {
- "v": "783ff8c",
+ "v": "6e33c69",
  "urls": [
   "index.html",
   "version.json",
@@ -30,7 +30,8 @@
   "src/ghost.js?v=107fd34e",
   "src/ghostlink.js?v=7957bf0f",
   "src/gumballui.js?v=53c25e2f",
-  "src/hud.js?v=11f83cea",
+  "src/helphint.js?v=ff760d33",
+  "src/hud.js?v=b26df969",
   "src/input.js?v=07deb9c3",
   "src/items.js?v=486aa76d",
   "src/kart.js?v=29ec60cf",
