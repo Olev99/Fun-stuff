@@ -64,6 +64,13 @@ while (n++ < 30 && await p.evaluate(() => window.zoomies.ui.current === 'story')
   if (n === 6) await p.screenshot({ path: 'car/1b-story-baron.png' });
   await p.tap('#scr-story .story-box'); await p.waitForTimeout(250);
 }
+check(`first run: the prologue's last tap starts the first race (${n - 1} story taps)`, await p.evaluate(() => window.zoomies.race.careerEv && window.zoomies.race.careerEv.id === 'c1-0') && n - 1 === 3, String(n - 1));
+// The chapter intro waits at the hub.
+await p.evaluate(() => window.zoomies.openCareer());
+await p.waitForTimeout(900);
+check('chapter intro plays at the hub after the first race starts', await p.evaluate(() => window.zoomies.ui.current === 'story' && document.getElementById('story-title').textContent === 'Rookie Road'));
+n = 0;
+while (n++ < 30 && await p.evaluate(() => window.zoomies.ui.current === 'story')) { await p.tap('#scr-story .story-box'); await p.waitForTimeout(250); }
 const names = await p.evaluate(() => Object.keys(window.zoomies.career.seen));
 check('story: prologue and intro seen', names.includes('c1-prologue') && names.includes('c1-intro'), names.join());
 console.log('screen after story', await p.evaluate(() => window.zoomies.ui.current));

@@ -1,5 +1,5 @@
 {
- "v": "756bfcc",
+ "v": "783ff8c",
  "urls": [
   "index.html",
   "version.json",
@@ -18,8 +18,8 @@
   "src/audio.js?v=3dcb8e6c",
   "src/backup.js?v=912036f1",
   "src/battle.js?v=dd2887c9",
-  "src/career.js?v=b5d57d1d",
-  "src/careerui.js?v=1d9afcd9",
+  "src/career.js?v=90fc8931",
+  "src/careerui.js?v=98866fb8",
   "src/characters.js?v=86619e10",
   "src/coach.js?v=d2a23bd0",
   "src/cosmetics.js?v=abd1fa3e",

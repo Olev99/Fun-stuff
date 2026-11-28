@@ -65,11 +65,9 @@ await p.waitForTimeout(600);
 check('intro done is saved', await p.evaluate(() => JSON.parse(localStorage.getItem('zoomies.settings.v1')).introDone === true));
 let n = 0;
 while (n++ < 30 && await p.evaluate(() => window.zoomies.ui.current === 'story')) { await p.tap('#scr-story .story-box'); await p.waitForTimeout(200); }
-await p.waitForTimeout(800);
-check('story leads to the career hub', await p.evaluate(() => window.zoomies.ui.current === 'career'));
-await p.tap('#ev-list [data-ev="c1-0"]');
-await p.tap('#car-go');
 await p.waitForTimeout(1500);
+// Title to the first race: Start your story, Let's go, then three story taps = 5 taps.
+check('first race starts after 5 taps (story + controls step + 3 story lines)', n - 1 === 3, `${n - 1} story taps`);
 const r0 = await p.evaluate(() => ({ ev: window.zoomies.race && window.zoomies.race.careerEv && window.zoomies.race.careerEv.id, teaching: window.zoomies.coach.teaching }));
 check('new-save flow reaches the first race', r0.ev === 'c1-0', JSON.stringify(r0));
 check('lessons are on in the prologue', r0.teaching);
@@ -239,7 +237,8 @@ await p.evaluate(() => { window.zoomies.paused = false; });
 await p.screenshot({ path: 'onb/14-school-done.png' });
 await p.tap('#res-buttons [data-go="schoolout"]');
 await p.waitForTimeout(500);
-check('Done goes back to the career hub', await p.evaluate(() => window.zoomies.ui.current === 'career'));
+// The chapter intro (skipped on the way into the first race) plays first on this fresh save.
+check('Done goes back to the career (its chapter intro first)', await p.evaluate(() => ['career', 'story'].includes(window.zoomies.ui.current)));
 await p.screenshot({ path: 'onb/15-hub.png' });
 
 // reload: an existing player never sees the intro again
