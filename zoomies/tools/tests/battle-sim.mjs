@@ -1,7 +1,6 @@
-import { chromium } from 'playwright-core';
-import { CHROME_PATH } from './chrome.mjs';
+import { launch } from './chrome.mjs';
 const ID = process.argv[2] || 'barnyard';
-const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+const b = await launch();
 const p = await (await b.newContext({ viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true })).newPage();
 const errs = [];
 const expect = (name, ok, info = '') => { if (!ok) { errs.push(name); console.log(`FAIL ${name} ${info}`); } };

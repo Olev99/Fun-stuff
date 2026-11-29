@@ -1,6 +1,5 @@
-import { chromium } from 'playwright-core';
-import { CHROME_PATH } from './chrome.mjs';
-const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+import { launch } from './chrome.mjs';
+const b = await launch();
 const ctx = await b.newContext({ viewport: { width: +(process.env.W || 852), height: +(process.env.H || 393) }, isMobile: true, hasTouch: true });
 let p = await ctx.newPage();
 const errs = [];

@@ -1,10 +1,9 @@
 // Wave 5: pass-and-play Party, the Friends board, the Encore goals and the monthly Seasons.
 // Screenshots land in test-out/wave5/ at 852x393 (touch) and 1470x860 (desktop).
 //   node run.mjs wave5
-import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
-import { CHROME_PATH } from './chrome.mjs';
-const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+import { launch } from './chrome.mjs';
+const b = await launch();
 await mkdir('wave5', { recursive: true });
 let fails = 0;
 const check = (name, ok, extra = '') => { if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? ' ' + extra : ''}`); };

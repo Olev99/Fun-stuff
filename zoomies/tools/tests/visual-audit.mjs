@@ -3,15 +3,14 @@
 // Writes 8 shots per track/arena plus a 2x4 contact sheet to test-out/audit/ and prints
 // renderer draw calls and triangles. A tag (e.g. before/after) goes into the file names;
 // when tag is "after" and a "before" sheet exists, a stacked before/after sheet is made too.
-import { chromium } from 'playwright-core';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { CHROME_PATH } from './chrome.mjs';
+import { launch } from './chrome.mjs';
 const arg = process.argv[2];
 const tag = process.argv[3] || '';
 const OUT = 'audit/';
 await mkdir(OUT, { recursive: true });
-const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await launch();
 const p = await (await b.newContext({ viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true })).newPage();
 p.on('pageerror', (e) => console.log('[pageerror]', e.message));
 await p.goto(`http://localhost:${process.env.ZPORT || 8000}/index.html`);

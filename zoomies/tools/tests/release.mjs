@@ -5,18 +5,16 @@
 // and again as "version B" (one file changed), and serve whichever the test
 // asks for on their own port, so they can publish, update and go offline.
 import http from 'node:http';
-import { chromium } from 'playwright-core';
 import { cpSync, mkdtempSync, readFileSync, appendFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHROME_PATH } from './chrome.mjs';
+import { launch } from './chrome.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const zroot = resolve(here, '../..');
 let BASE = '';
-const CHROME = CHROME_PATH;
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 
@@ -26,7 +24,7 @@ const check = (name, ok, detail = '') => {
   if (!ok) fails++;
 };
 
-const browser = await chromium.launch({ executablePath: CHROME, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launch();
 const phone = { viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true };
 
 async function open(opts = {}, url = BASE, init = null) {

@@ -1,8 +1,7 @@
 // The four finishing jobs: reversed Dune Surf, Balloon Battle results with a racer who is down,
 // sell-then-sync (sold counts), and Workshop parts in the quick modes. Screenshots go to fin/.
-import { chromium } from 'playwright-core';
-import { CHROME_PATH } from './chrome.mjs';
-const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+import { launch } from './chrome.mjs';
+const b = await launch();
 const KEY = 'zoomies-career-v1';
 const errs = [];
 let fails = 0;

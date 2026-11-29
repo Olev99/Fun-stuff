@@ -1,11 +1,10 @@
 // Quality-of-life features: the stuck-player hint, incoming-attack warnings, custom rules for
 // Quick Race and the online lobby, and photo mode. Screenshots land in test-out/qol/.
 //   node run.mjs qol
-import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
-import { CHROME_PATH } from './chrome.mjs';
-const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+import { launch } from './chrome.mjs';
+const b = await launch();
 await mkdir('qol', { recursive: true });
 let fails = 0;
 const check = (name, ok, extra = '') => { if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? ' ' + extra : ''}`); };
