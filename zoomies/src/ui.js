@@ -93,6 +93,7 @@ export class UI {
         else if (action === 'story') app.startIntro();
         else if (action === 'resume') app.resumeCup();
         else if (action === 'party') app.party.open();
+        else if (action === 'friends') app.friends.open();
         else { this.mode = action; this.charSelect(); }
         break;
       case 'char':
@@ -112,6 +113,9 @@ export class UI {
         break;
       case 'party':
         app.party.action(action);
+        break;
+      case 'friends':
+        app.toTitle();
         break;
       case 'track':
         if (action === 'back') (this.mode === 'party' ? app.party.open() : this.charSelect());

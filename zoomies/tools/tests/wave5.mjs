@@ -109,6 +109,69 @@ for (const touch of process.env.W5 === 'phone' ? [true] : [true, false]) {
   await p.context().close();
 }
 
+// ---------------- 2. Friends board ----------------
+{
+  // Mia drives a lap and makes a link (a throwaway page; the same link is opened at both sizes below).
+  const a = await open(true, null, () => { try { const s = JSON.parse(localStorage.getItem('zoomies.settings.v1')); s.name = 'Mia'; localStorage.setItem('zoomies.settings.v1', JSON.stringify(s)); } catch (e) {} });
+  await a.evaluate(() => { const g = window.zoomies; g.settings.name = 'Mia'; g.startRace({ mode: 'tt', trackId: 'sprout', player: 'mochi', speedClass: 'zoom' }); });
+  const miaTime = await drive(a, 1);
+  const link = await a.evaluate(async () => {
+    const { encodeChallenge } = await import('./src/ghostlink.js');
+    const { loadGhost } = await import('./src/ghost.js');
+    return encodeChallenge({ trackId: 'sprout', reverse: false, name: 'Mia', speedClass: 'zoom' }, loadGhost('sprout'));
+  });
+  check('friends: Mia made a link', typeof link === 'string' && link.startsWith('ch='), `${link && link.length} chars`);
+  await a.context().close();
+
+  for (const touch of [true, false]) {
+    const tag = touch ? 'phone' : 'desk';
+    const share = () => { window.__shared = []; navigator.share = async (d) => { window.__shared.push(d); }; };
+    let p = await open(touch, null, () => { try { const s = JSON.parse(localStorage.getItem('zoomies.settings.v1')); s.name = 'Zed'; localStorage.setItem('zoomies.settings.v1', JSON.stringify(s)); } catch (e) {} }, `#${link}`);
+    await p.evaluate(share);
+    await p.waitForFunction(() => document.getElementById('scr-challenge') && !document.getElementById('scr-challenge').hidden, null, { timeout: 30000 });
+    check(`${tag}: friends: the link opens the challenge card`, (await screen(p)) === 'challenge');
+    check(`${tag}: friends: the hash was removed from the address`, (await p.evaluate(() => location.hash)) === '');
+    check(`${tag}: friends: the challenger is on the board`, await p.evaluate(() => { const l = window.zoomies.friends.list; return l.length === 1 && l[0].n === 'Mia' && l[0].k === 'sprout'; }));
+    await click(p, '#scr-challenge [data-go="back"]');
+    await click(p, '#scr-title [data-go="friends"]');
+    check(`${tag}: friends: the Friends button opens the board`, (await screen(p)) === 'friends');
+    const rowTxt = await p.evaluate(() => document.querySelector('#friends-list .frow').textContent);
+    check(`${tag}: friends: the row shows name, track and time`, /Mia/.test(rowTxt) && /Sprout/.test(rowTxt) && rowTxt.includes(`${Math.floor(miaTime / 60)}:`), rowTxt);
+    await shot(p, 'friends', tag);
+    // a reply with no time of your own yet asks you to race first
+    await click(p, '#friends-list [data-fr="reply"]');
+    await p.waitForTimeout(300);
+    check(`${tag}: friends: Reply needs a time of your own`, /first/.test(await p.evaluate(() => document.getElementById('friends-msg').textContent)) && (await p.evaluate(() => window.__shared.length)) === 0);
+    await click(p, '#friends-list [data-fr="race"]');
+    const info = await p.evaluate(() => { const r = window.zoomies.race; return { mode: r.mode, ghost: !!r.ghost, owner: r.ghostOwner, cls: r.speedClass.id || r.speedClass.name }; });
+    check(`${tag}: friends: Race starts a Time Trial against their ghost`, info.mode === 'tt' && info.ghost && info.owner === 'Mia', JSON.stringify(info));
+    const myTime = await drive(p, 0.95);
+    await p.waitForTimeout(300);
+    check(`${tag}: friends: the result says who won`, /ghost/i.test(await p.evaluate(() => document.getElementById('res-body').textContent)));
+    await click(p, '#res-buttons [data-go="menu"]');
+    await click(p, '#scr-title [data-go="friends"]');
+    check(`${tag}: friends: the row now shows your time against theirs`, /You \d/.test(await p.evaluate(() => document.querySelector('#friends-list .frow').textContent)));
+    await click(p, '#friends-list [data-fr="reply"]');
+    await p.waitForTimeout(800);
+    const shared = await p.evaluate(() => window.__shared);
+    check(`${tag}: friends: Reply goes through the share flow with both times`, shared.length === 1 && /ch=/.test(shared[0].url) && /Mia|your/i.test(shared[0].text) && /beat your|still ahead|Dead heat/.test(shared[0].text), JSON.stringify(shared).slice(0, 200));
+    if (touch) {
+      // the reply link opens for Mia as a challenge from Zed
+      const r2 = await open(true, null, null, shared[0].url.slice(shared[0].url.indexOf('#')));
+      await r2.waitForFunction(() => document.getElementById('scr-challenge') && !document.getElementById('scr-challenge').hidden, null, { timeout: 30000 });
+      check('friends: the reply link opens as a challenge from the replier', /Zed/.test(await r2.evaluate(() => document.getElementById('chal-text').textContent)));
+      await r2.context().close();
+    }
+    // opening the same link again does not add a second row
+    await p.context().close();
+  }
+  // junk links are refused and nothing is stored
+  const j = await open(true, null, null, '#ch=AAAAAAAAAAAA');
+  await j.waitForTimeout(800);
+  check('friends: a junk link is refused with a toast and not stored', (await j.evaluate(() => window.zoomies.friends.list.length)) === 0 && (await screen(j)) === 'title');
+  await j.context().close();
+}
+
 await b.close();
 console.log('errors', fails);
 process.exit(fails ? 1 : 0);

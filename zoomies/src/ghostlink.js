@@ -15,7 +15,7 @@ import { fmtTime } from './util.js';
 // bad one gives null, never an exception.
 
 const PARAM = 'ch=';
-const MAX_FRAG = 12000; // characters in the fragment
+export const MAX_FRAG = 12000; // characters in the fragment
 const MAX_BYTES = 9000; // compressed
 const MAX_RAW = 64 * 1024; // decompressed (bomb guard)
 const MAX_SAMPLES = 3600; // 5 per second: the 12 minutes the recorder allows
@@ -187,6 +187,8 @@ export async function decodeChallenge(hash) {
     const pos = { i: nl + 1 };
     const samples = unpackSamples(raw, pos);
     if (!samples || pos.i !== raw.length) return null;
+    // The claimed time must fit the drive: samples are 10 a second, so a 5 s "record" holding two minutes of driving is a fake.
+    if (Math.abs((samples.length / 4 - 1) / 10 - h.t) > Math.max(3, h.t * 0.05)) return null;
     const str = (v) => (typeof v === 'string' ? v : '');
     const good = (h.s === undefined || (Array.isArray(h.s) && h.s.length <= 100 && h.s.every((v) => v === null || (Number.isFinite(v) && v >= 0 && v < 4000)))) ? h.s : null;
     // Everything the ghost carries is checked against what the game knows.
@@ -194,7 +196,7 @@ export async function decodeChallenge(hash) {
       time: h.t,
       splits: good || undefined,
       char: CHARACTERS.some((c) => c.id === h.c) ? h.c : 'mochi',
-      body: BODIES[h.b] ? h.b : 'classic',
+      body: typeof h.b === 'string' && Object.hasOwn(BODIES, h.b) ? h.b : 'classic', // (not '__proto__', 'constructor' and the like)
       paint: /^#[0-9a-fA-F]{6}$/.test(str(h.p)) ? h.p : null,
       hat: h.h && hatById(str(h.h)).id === h.h ? h.h : null,
       data: toB64(samples),

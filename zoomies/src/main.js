@@ -39,6 +39,7 @@ import { kitOf } from './workshop.js';
 import { moveFocus, nudge } from './padnav.js';
 import { cleanRules, lapsXp } from './custom.js';
 import { Party } from './party.js';
+import { Friends } from './friends.js';
 
 const POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
 
@@ -118,6 +119,7 @@ class App {
     this.ui = new UI(this);
     this.careerUI = new CareerUI(this, this.ui);
     this.party = new Party(this);
+    this.friends = new Friends(this);
     this.gumballUI = new GumballUI(this);
     this.coach = new Coach(this);
     // A phone can be the steering wheel for a computer (see wheel.js).
@@ -943,15 +945,20 @@ class App {
 
   // ---------------- beat-my-ghost links ----------------
   // Share your saved ghost for the track just raced as a link (see ghostlink.js).
-  async shareChallenge() {
+  shareChallenge() {
     const cfg = this.lastCfg;
-    const say = (t) => { const m = $('chal-msg'); if (m) m.textContent = t; };
     if (!cfg || cfg.mode !== 'tt') return;
     const g = loadGhost(cfg.trackId + (cfg.reverse ? '-r' : ''));
-    const frag = g && await encodeChallenge({ trackId: cfg.trackId, reverse: !!cfg.reverse, name: this.settings.name, speedClass: cfg.speedClass }, g);
+    return this.shareGhost({ trackId: cfg.trackId, reverse: !!cfg.reverse, speedClass: cfg.speedClass, text: g ? `Beat my ${fmtTime(g.time).replace(/^0:/, '')} on ${trackById(cfg.trackId).name} in Zoomies!` : '' });
+  }
+
+  // The share flow for a ghost link, used by "Challenge a friend" and the Friends board's Reply.
+  // `say` shows the outcome (the results screen's line by default).
+  async shareGhost({ trackId, reverse, speedClass, text, say = (t) => { const m = $('chal-msg'); if (m) m.textContent = t; } }) {
+    const g = loadGhost(trackId + (reverse ? '-r' : ''));
+    const frag = g && await encodeChallenge({ trackId, reverse, name: this.settings.name, speedClass }, g);
     if (!frag) { say('Could not make a link for this ghost.'); return; }
     const url = challengeUrl(frag);
-    const text = `Beat my ${fmtTime(g.time).replace(/^0:/, '')} on ${trackById(cfg.trackId).name} in Zoomies!`;
     try {
       if (navigator.share) {
         await navigator.share({ title: 'Zoomies! Kart Chaos', text, url });
@@ -965,7 +972,7 @@ class App {
       await navigator.clipboard.writeText(`${text} ${url}`);
       say('Link copied! Paste it to a friend.');
     } catch (e) {
-      const m = $('chal-msg');
+      const m = $('friends-msg').offsetParent ? $('friends-msg') : $('chal-msg');
       if (m) {
         m.textContent = 'Copy this link: ';
         const inp = document.createElement('input');
@@ -986,6 +993,7 @@ class App {
     const c = await decodeChallenge(hash);
     if (!c) { this.hud.toast('That challenge link is not valid'); return; }
     this.challenge = c;
+    this.friends.receive(c, hash.replace(/^#/, '')); // onto the Friends board
     this.ui.challengeCard(c, challengeText(c));
   }
 
