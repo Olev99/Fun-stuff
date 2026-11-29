@@ -146,6 +146,7 @@ if (run('friends')) {
     await p.waitForTimeout(300);
     check(`${tag}: friends: Reply needs a time of your own`, /first/.test(await p.evaluate(() => document.getElementById('friends-msg').textContent)) && (await p.evaluate(() => window.__shared.length)) === 0);
     await click(p, '#friends-list [data-fr="race"]');
+    await p.waitForFunction(() => window.zoomies.race && window.zoomies.race.mode === 'tt', null, { timeout: 30000 }); // the stored link is decoded first
     const info = await p.evaluate(() => { const r = window.zoomies.race; return { mode: r.mode, ghost: !!r.ghost, owner: r.ghostOwner, cls: r.speedClass.id || r.speedClass.name }; });
     check(`${tag}: friends: Race starts a Time Trial against their ghost`, info.mode === 'tt' && info.ghost && info.owner === 'Mia', JSON.stringify(info));
     const myTime = await drive(p, 0.95);
@@ -241,6 +242,9 @@ if (run('encore')) {
     await click(p, '#res-buttons [data-go="enc:gstart"]');
     let g = await p.evaluate(() => { const r = window.zoomies.race; return { mode: r.mode, g: !!r.gauntlet, laps: r.laps, unsaved: r.unsaved, id: r.trackDef.id }; });
     check(`${tag}: encore: the Gauntlet starts a one-lap unsaved Time Trial on the first track`, g.mode === 'tt' && g.g && g.laps === 1 && g.unsaved, JSON.stringify(g));
+    await p.evaluate(() => window.zoomies.pause());
+    check(`${tag}: encore: no Restart in the pause menu (one life)`, await p.evaluate(() => document.querySelector('#scr-pause [data-go="restart"]').hidden));
+    await p.evaluate(() => window.zoomies.resume());
     await p.evaluate(() => { const a = window.zoomies; a.paused = true; for (let s = 0; s < 60 * 8; s++) a.race.update(1 / 60); const r = a.race; r._gauntletHit('wall'); r._gauntletHit('fall'); });
     check(`${tag}: encore: a wall hit and a rescue are counted`, await p.evaluate(() => { const g = window.zoomies.race.gauntlet; return g.walls === 1 && g.falls === 1; }));
     await p.evaluate(() => { const r = window.zoomies.race; for (let i = 0; i < 60; i++) r._gauntletHit('wall'); });

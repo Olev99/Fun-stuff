@@ -1,5 +1,5 @@
 {
- "v": "0e13b59",
+ "v": "26f7eb4",
  "urls": [
   "index.html",
   "version.json",
@@ -43,7 +43,7 @@
   "src/karts.js?v=ffbfd901",
   "src/league.js?v=5d268b5b",
   "src/ledger.js?v=2f09ea2f",
-  "src/main.js?v=3b697e5f",
+  "src/main.js?v=cd9a6e28",
   "src/mastery.js?v=eff00973",
   "src/medals.js?v=73e7c629",
   "src/missions.js?v=d4a9ad92",

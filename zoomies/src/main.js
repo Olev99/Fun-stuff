@@ -553,7 +553,7 @@ class App {
   pause() {
     const r = this.race;
     if (!r || r.mode === 'demo' || this.paused || !['intro', 'countdown', 'race', 'wait'].includes(r.state)) return;
-    document.querySelector('#scr-pause [data-go="restart"]').hidden = r.mode === 'mp';
+    document.querySelector('#scr-pause [data-go="restart"]').hidden = r.mode === 'mp' || !!r.gauntlet; // the Gauntlet is one life: no do-over of a leg
     document.querySelector('#scr-pause [data-go="rescue"]').hidden = r.state !== 'race' || !r.player || r.player.finished;
     document.querySelector('#scr-pause [data-go="photo"]').hidden = r.mode === 'mp' || !!this.session; // photo mode is single player only
     document.querySelector('#scr-pause [data-go="quit"]').textContent = this.careerRun ? 'Quit to career' : 'Quit to menu';
