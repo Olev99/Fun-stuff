@@ -283,7 +283,7 @@ class App {
     }
     this.renderer.setPixelRatio(this.pr);
     this.renderer.setSize(w, h, false);
-    this.post.setSize(Math.floor(w * this.pr), Math.floor(h * this.pr));
+    this.post.setSize(Math.floor(w * this.pr), Math.floor(h * this.pr), Math.floor(w * this.maxPR), Math.floor(h * this.maxPR));
     this.showroom.setSize(w, h);
     if (this.race) this.race.setSize(w, h, this.pr);
   }

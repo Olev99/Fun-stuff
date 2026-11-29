@@ -1,5 +1,5 @@
 {
- "v": "26f7eb4",
+ "v": "56cdf9d",
  "urls": [
   "index.html",
   "version.json",
@@ -43,7 +43,7 @@
   "src/karts.js?v=ffbfd901",
   "src/league.js?v=5d268b5b",
   "src/ledger.js?v=2f09ea2f",
-  "src/main.js?v=cd9a6e28",
+  "src/main.js?v=10e2c7ee",
   "src/mastery.js?v=eff00973",
   "src/medals.js?v=73e7c629",
   "src/missions.js?v=d4a9ad92",
@@ -56,7 +56,7 @@
   "src/parts.js?v=a74ec9ae",
   "src/party.js?v=6a9cf894",
   "src/platform.js?v=9b29beb2",
-  "src/post.js?v=275812a2",
+  "src/post.js?v=c345e44c",
   "src/prizes.js?v=d0bd0c6d",
   "src/profile.js?v=9429a750",
   "src/pwa.js?v=bed58c2f",
@@ -64,7 +64,7 @@
   "src/safeui.js?v=ce8fe585",
   "src/seasons.js?v=858e5026",
   "src/seasonui.js?v=764386f8",
-  "src/settings.js?v=1a0b4a17",
+  "src/settings.js?v=03aa8cb5",
   "src/showroom.js?v=9c1ffc89",
   "src/skids.js?v=d3412579",
   "src/sync.js?v=d4af938c",

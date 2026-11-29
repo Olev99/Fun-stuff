@@ -12,15 +12,23 @@ void main() {
   gl_Position = vec4(position.xy, 0.0, 1.0);
 }`;
 
-const PREFILTER = /* glsl */ `
-uniform sampler2D tIn; uniform vec2 texel; uniform float threshold; uniform float knee;
+// The targets are allocated once at the largest size and drawn into a corner
+// (see PostFX.setSize): inScale maps 0..1 onto that corner and every tap is
+// clamped inside it, which is exactly clamp-to-edge when the corner is the whole texture.
+const TAP = /* glsl */ `
+uniform sampler2D tIn; uniform vec2 texel; uniform vec2 inScale;
 varying vec2 vUv;
+vec3 tap(vec2 o) { return texture2D(tIn, clamp(vUv * inScale + o, texel * 0.5, inScale - texel * 0.5)).rgb; }
+`;
+
+const PREFILTER = /* glsl */ `${TAP}
+uniform float threshold; uniform float knee;
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 void main() {
-  vec3 a = texture2D(tIn, vUv + vec2(-texel.x, -texel.y)).rgb;
-  vec3 b = texture2D(tIn, vUv + vec2(texel.x, -texel.y)).rgb;
-  vec3 c = texture2D(tIn, vUv + vec2(-texel.x, texel.y)).rgb;
-  vec3 d = texture2D(tIn, vUv + vec2(texel.x, texel.y)).rgb;
+  vec3 a = tap(vec2(-texel.x, -texel.y));
+  vec3 b = tap(vec2(texel.x, -texel.y));
+  vec3 c = tap(vec2(-texel.x, texel.y));
+  vec3 d = tap(vec2(texel.x, texel.y));
   // Karis average: weights tame single-pixel fireflies that would flicker.
   float wa = 1.0 / (1.0 + lum(a)), wb = 1.0 / (1.0 + lum(b)), wc = 1.0 / (1.0 + lum(c)), wd = 1.0 / (1.0 + lum(d));
   vec3 col = (a * wa + b * wb + c * wc + d * wd) / (wa + wb + wc + wd);
@@ -31,31 +39,28 @@ void main() {
   gl_FragColor = vec4(min(col * w, vec3(40.0)), 1.0);
 }`;
 
-const DOWN = /* glsl */ `
-uniform sampler2D tIn; uniform vec2 texel;
-varying vec2 vUv;
+const DOWN = /* glsl */ `${TAP}
 void main() {
-  vec3 s = texture2D(tIn, vUv).rgb * 4.0;
-  s += texture2D(tIn, vUv - texel).rgb;
-  s += texture2D(tIn, vUv + texel).rgb;
-  s += texture2D(tIn, vUv + vec2(texel.x, -texel.y)).rgb;
-  s += texture2D(tIn, vUv - vec2(texel.x, -texel.y)).rgb;
+  vec3 s = tap(vec2(0.0)) * 4.0;
+  s += tap(-texel);
+  s += tap(texel);
+  s += tap(vec2(texel.x, -texel.y));
+  s += tap(-vec2(texel.x, -texel.y));
   gl_FragColor = vec4(s * 0.125, 1.0);
 }`;
 
-const UP = /* glsl */ `
-uniform sampler2D tIn; uniform vec2 texel; uniform float weight;
-varying vec2 vUv;
+const UP = /* glsl */ `${TAP}
+uniform float weight;
 void main() {
   vec2 h = texel * 0.5;
-  vec3 s = texture2D(tIn, vUv + vec2(-texel.x, 0.0)).rgb;
-  s += texture2D(tIn, vUv + vec2(texel.x, 0.0)).rgb;
-  s += texture2D(tIn, vUv + vec2(0.0, -texel.y)).rgb;
-  s += texture2D(tIn, vUv + vec2(0.0, texel.y)).rgb;
-  s += texture2D(tIn, vUv + vec2(-h.x, -h.y)).rgb * 2.0;
-  s += texture2D(tIn, vUv + vec2(h.x, -h.y)).rgb * 2.0;
-  s += texture2D(tIn, vUv + vec2(-h.x, h.y)).rgb * 2.0;
-  s += texture2D(tIn, vUv + vec2(h.x, h.y)).rgb * 2.0;
+  vec3 s = tap(vec2(-texel.x, 0.0));
+  s += tap(vec2(texel.x, 0.0));
+  s += tap(vec2(0.0, -texel.y));
+  s += tap(vec2(0.0, texel.y));
+  s += tap(vec2(-h.x, -h.y)) * 2.0;
+  s += tap(vec2(h.x, -h.y)) * 2.0;
+  s += tap(vec2(-h.x, h.y)) * 2.0;
+  s += tap(vec2(h.x, h.y)) * 2.0;
   gl_FragColor = vec4(s * (weight / 12.0), 1.0);
 }`;
 
@@ -65,7 +70,10 @@ uniform float bloom; uniform float exposure; uniform float saturation; uniform f
 uniform float vignette; uniform float boost; uniform float time; uniform float aspect;
 uniform vec3 tint; uniform vec3 lift;
 uniform vec2 sunPos; uniform float sunOn; uniform float shafts;
+uniform vec4 sBox; uniform vec4 bBox; // the used corner of each texture (xy) and half a texel (zw), as in TAP
 varying vec2 vUv;
+vec3 scn(vec2 u) { return texture2D(tScene, clamp(u * sBox.xy, sBox.zw, sBox.xy - sBox.zw)).rgb; }
+vec3 blm(vec2 u) { return texture2D(tBloom, clamp(u * bBox.xy, bBox.zw, bBox.xy - bBox.zw)).rgb; }
 
 // Khronos PBR Neutral: keeps saturated base colours true, rolls off highlights.
 vec3 neutral(vec3 color) {
@@ -99,18 +107,18 @@ void main() {
     // touch of chromatic fringing.
     vec2 st = c * boost * 0.036 * smoothstep(0.2, 0.95, r);
     col = vec3(0.0);
-    for (int i = 0; i < 6; i++) col += texture2D(tScene, vUv - st * (float(i) / 5.0)).rgb;
+    for (int i = 0; i < 6; i++) col += scn(vUv - st * (float(i) / 5.0));
     col /= 6.0;
-    col.r = mix(col.r, texture2D(tScene, vUv + st * 0.3).r, 0.4);
-    col.b = mix(col.b, texture2D(tScene, vUv - st * 1.1).b, 0.4);
+    col.r = mix(col.r, scn(vUv + st * 0.3).r, 0.4);
+    col.b = mix(col.b, scn(vUv - st * 1.1).b, 0.4);
   } else {
-    col = texture2D(tScene, vUv).rgb;
+    col = scn(vUv);
   }
-  col += texture2D(tBloom, vUv).rgb * bloom;
+  col += blm(vUv) * bloom;
   if (sunOn > 0.0) {
     // Lens flare: ghosts along the line through the screen centre, faded by
     // how bright the (bloomed) sun is, which drops when something hides it.
-    vec3 sb = texture2D(tBloom, sunPos).rgb;
+    vec3 sb = blm(sunPos);
     float vis = clamp(dot(sb, vec3(0.3)) * 0.5, 0.0, 1.0) * sunOn;
     if (vis > 0.01) {
       vec2 axis = vec2(0.5) - sunPos;
@@ -140,7 +148,7 @@ void main() {
     for (int i = 0; i < 28; i++) {
       p += d;
       float inside = step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0);
-      acc += texture2D(tBloom, p).rgb * (w * inside);
+      acc += blm(p) * (w * inside);
       w *= 0.955;
     }
     float fall = smoothstep(2.4, 0.0, length((vUv - sunPos) * vec2(aspect, 1.0)));
@@ -182,8 +190,10 @@ export class PostFX {
     this.enabled = true;
     this.bloomOn = true;
     this.samples = 4;
-    this.w = 0;
+    this.w = 0; // the size drawn at (device pixels)
     this.h = 0;
+    this.cw = 0; // the size the targets are allocated at (never smaller)
+    this.ch = 0;
     this.time = 0;
     this._tint = new THREE.Color();
     this._lift = new THREE.Color();
@@ -199,9 +209,9 @@ export class PostFX {
     const mk = (frag, uniforms, extra = {}) => new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, ...extra,
     });
-    this.mPre = mk(PREFILTER, { tIn: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 1 }, knee: { value: 0.5 } });
-    this.mDown = mk(DOWN, { tIn: { value: null }, texel: { value: new THREE.Vector2() } });
-    this.mUp = mk(UP, { tIn: { value: null }, texel: { value: new THREE.Vector2() }, weight: { value: 1 } }, {
+    this.mPre = mk(PREFILTER, { tIn: { value: null }, texel: { value: new THREE.Vector2() }, inScale: { value: new THREE.Vector2(1, 1) }, threshold: { value: 1 }, knee: { value: 0.5 } });
+    this.mDown = mk(DOWN, { tIn: { value: null }, texel: { value: new THREE.Vector2() }, inScale: { value: new THREE.Vector2(1, 1) } });
+    this.mUp = mk(UP, { tIn: { value: null }, texel: { value: new THREE.Vector2() }, inScale: { value: new THREE.Vector2(1, 1) }, weight: { value: 1 } }, {
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     });
     this.mComp = mk(COMPOSITE, {
@@ -209,6 +219,7 @@ export class PostFX {
       contrast: { value: 0 }, vignette: { value: 0 }, boost: { value: 0 }, time: { value: 0 }, aspect: { value: 1 },
       tint: { value: new THREE.Color(1, 1, 1) }, lift: { value: new THREE.Color(0, 0, 0) },
       sunPos: { value: new THREE.Vector2(0.5, 0.5) }, sunOn: { value: 0 }, shafts: { value: 0 },
+      sBox: { value: new THREE.Vector4(1, 1, 0, 0) }, bBox: { value: new THREE.Vector4(1, 1, 0.5, 0.5) },
     });
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     this.black.needsUpdate = true;
@@ -231,28 +242,41 @@ export class PostFX {
         this.rt.dispose();
         this.rt = null;
         this.verified = false;
-        const w = this.w, h = this.h;
-        this.w = 0;
-        this.setSize(w, h);
+        this._alloc(this.cw, this.ch);
+        this._viewports();
       }
     }
   }
 
-  // Size in device pixels (the drawing buffer size).
-  setSize(w, h) {
+  // Size in device pixels (the drawing buffer size); mw x mh is the largest size dynamic
+  // resolution may ask for. A change of resolution only moves the viewport: the targets are
+  // reallocated when the picture outgrows them (then straight to the largest size, once) or
+  // when they are bigger than the largest size (a smaller window or a lower quality).
+  setSize(w, h, mw = w, mh = h) {
     w = Math.max(1, Math.round(w));
     h = Math.max(1, Math.round(h));
-    if (w === this.w && h === this.h) return;
+    mw = Math.max(w, Math.round(mw));
+    mh = Math.max(h, Math.round(mh));
+    if (w === this.w && h === this.h && this.cw <= mw && this.ch <= mh) return;
     this.w = w;
     this.h = h;
     if (!this.hdr) return;
+    if (!this.rt) this._alloc(w, h);
+    else if (w > this.cw || h > this.ch) this._alloc(mw, mh);
+    else if (this.cw > mw || this.ch > mh) this._alloc(w, h);
+    this._viewports();
+  }
+
+  _alloc(cw, ch) {
+    this.cw = cw;
+    this.ch = ch;
     if (!this.rt) {
-      this.rt = new THREE.WebGLRenderTarget(w, h, {
+      this.rt = new THREE.WebGLRenderTarget(cw, ch, {
         type: this.type, samples: this.samples, depthBuffer: true, stencilBuffer: false,
         minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false,
       });
-    } else this.rt.setSize(w, h);
-    let lw = w, lh = h;
+    } else this.rt.setSize(cw, ch);
+    let lw = cw, lh = ch;
     for (let i = 0; i < LEVELS; i++) {
       lw = Math.max(1, Math.round(lw / 2));
       lh = Math.max(1, Math.round(lh / 2));
@@ -263,6 +287,25 @@ export class PostFX {
         });
       } else this.levels[i].setSize(lw, lh);
     }
+  }
+
+  // Draw into the bottom-left w x h corner of each target (setSize resets the viewports).
+  _viewports() {
+    this.rt.viewport.set(0, 0, this.w, this.h);
+    let lw = this.w, lh = this.h;
+    for (const l of this.levels) {
+      lw = Math.max(1, Math.round(lw / 2));
+      lh = Math.max(1, Math.round(lh / 2));
+      l.viewport.set(0, 0, lw, lh);
+    }
+  }
+
+  // Point a blur pass at the used corner of its input target.
+  _input(mat, t) {
+    const u = mat.uniforms;
+    u.tIn.value = t.texture;
+    u.texel.value.set(1 / t.width, 1 / t.height);
+    u.inScale.value.set(t.viewport.z / t.width, t.viewport.w / t.height);
   }
 
   _pass(mat, target) {
@@ -287,9 +330,8 @@ export class PostFX {
     this.rt = null;
     for (const l of this.levels) l.dispose();
     this.levels = [];
-    const w = this.w, h = this.h;
-    this.w = 0;
-    this.setSize(w, h);
+    this._alloc(this.cw, this.ch);
+    this._viewports();
   }
 
   render(scene, camera, grade = GRADE, dt = 1 / 60) {
@@ -305,26 +347,27 @@ export class PostFX {
     const bloom = this.bloomOn && (g.bloom ?? GRADE.bloom) > 0;
     if (bloom) {
       const L = this.levels;
-      this.mPre.uniforms.tIn.value = this.rt.texture;
-      this.mPre.uniforms.texel.value.set(1 / this.w, 1 / this.h);
+      this._input(this.mPre, this.rt);
       this.mPre.uniforms.threshold.value = g.threshold ?? GRADE.threshold;
       this.mPre.uniforms.knee.value = g.knee ?? GRADE.knee;
       this._pass(this.mPre, L[0]);
       for (let i = 1; i < LEVELS; i++) {
-        this.mDown.uniforms.tIn.value = L[i - 1].texture;
-        this.mDown.uniforms.texel.value.set(1 / L[i - 1].width, 1 / L[i - 1].height);
+        this._input(this.mDown, L[i - 1]);
         this._pass(this.mDown, L[i]);
       }
       // Walk back up, adding each blurred level onto the one above it.
       for (let i = LEVELS - 2; i >= 0; i--) {
-        this.mUp.uniforms.tIn.value = L[i + 1].texture;
-        this.mUp.uniforms.texel.value.set(1 / L[i + 1].width, 1 / L[i + 1].height);
+        this._input(this.mUp, L[i + 1]);
         this._pass(this.mUp, L[i]);
       }
     }
     const u = this.mComp.uniforms;
     u.tScene.value = this.rt.texture;
     u.tBloom.value = bloom ? this.levels[0].texture : this.black;
+    const rt = this.rt, l0 = this.levels[0];
+    u.sBox.value.set(this.w / rt.width, this.h / rt.height, 0.5 / rt.width, 0.5 / rt.height);
+    if (bloom) u.bBox.value.set(l0.viewport.z / l0.width, l0.viewport.w / l0.height, 0.5 / l0.width, 0.5 / l0.height);
+    else u.bBox.value.set(1, 1, 0.5, 0.5);
     u.bloom.value = bloom ? (g.bloom ?? GRADE.bloom) / LEVELS : 0;
     u.exposure.value = g.exposure ?? GRADE.exposure;
     u.saturation.value = g.saturation ?? GRADE.saturation;

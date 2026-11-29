@@ -1,6 +1,8 @@
 // Online hardening and resilience checks (review batch C and D):
 //   leak    10 races and previews: GPU textures and geometries stay flat
 //   dynres  dynamic resolution stops hunting and holds still behind a menu; the menu demo draws every other frame
+//   rtsize  a resolution change moves the viewport, not the render targets, and draws the same picture as
+//           targets of exactly that size; phone Auto is MSAA 2 at 2.0x at most, Max (Mac) unchanged
 //   audio   the engine sound updates about 30 times a second; the rival voice exists only while a rival is near
 //   crash   an exception in the frame loop shows "Something went wrong" and Back to menu works
 //   wire    big messages (a 21 KB ghost) round-trip in pieces, an over-the-cap one fails loudly,
@@ -15,7 +17,7 @@
 // node netsec.mjs [part,part...]   (all parts by default)
 import { chromium } from 'playwright-core';
 import { CHROME_PATH } from './chrome.mjs';
-const parts = (process.argv[2] || 'leak,dynres,audio,crash,wire,clock,trust,loss,rtc').split(',');
+const parts = (process.argv[2] || 'leak,dynres,rtsize,audio,crash,wire,clock,trust,loss,rtc').split(',');
 const PORT = process.env.ZPORT || 8000;
 const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 let fails = 0;
@@ -145,6 +147,45 @@ if (parts.includes('dynres')) {
   check(r.fourRaces <= 16, `four races in 5 minutes change it at most 4 times each (${r.fourRaces})`);
   check(r.menu === 0, 'the resolution holds still behind a menu');
   check(r.demoDraws === 5 && r.raceDraws === 10, `the menu demo draws every other frame, a race every frame (${r.demoDraws}/10, ${r.raceDraws}/10)`);
+  await ctx.close();
+}
+
+// ---- rtsize: dynamic resolution moves the viewport inside targets allocated once ----
+if (parts.includes('rtsize')) {
+  const ctx = await lowCtx({ deviceScaleFactor: 2 });
+  const p = await page(ctx, 'rtsize');
+  const r = await p.evaluate(() => {
+    const a = window.zoomies, P = a.post, out = {};
+    out.hdr = P.active;
+    let frees = 0;
+    const watch = () => [P.rt, ...P.levels].forEach((t) => t.addEventListener('dispose', () => frees++));
+    a.pr = a.maxPR; a.resize(); // grown to the largest size once
+    out.cap = [P.cw, P.ch, P.w, P.h];
+    watch();
+    const sizes = [];
+    for (const pr of [a.maxPR - 0.15, a.minPR, a.minPR + 0.15, a.maxPR, a.minPR + 0.3]) { a.pr = pr; a.resize(); sizes.push(`${P.w}x${P.h}`); }
+    out.sizes = sizes;
+    out.frees = frees;
+    // The same frame from the corner of the big targets and from targets of exactly that size.
+    const gl = a.renderer.getContext(), v = a.view;
+    const grab = () => { P.render(v.scene, v.camera, v.grade, 0); const px = new Uint8Array(P.w * P.h * 4); gl.readPixels(0, 0, P.w, P.h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
+    a.race.update(1 / 60);
+    const inCorner = grab();
+    P._alloc(P.w, P.h); P._viewports();
+    const exact = grab();
+    let diff = 0, maxd = 0;
+    for (let i = 0; i < exact.length; i++) { const d = Math.abs(exact[i] - inCorner[i]); if (d > 1) diff++; maxd = Math.max(maxd, d); }
+    out.diff = diff; out.maxd = maxd; out.px = exact.length / 4;
+    a.resize();
+    return out;
+  });
+  const q = await p.evaluate(async () => { const { QUALITY } = await import('./src/settings.js'); return [QUALITY.auto, QUALITY.max]; });
+  console.log('render targets:', JSON.stringify(r));
+  check(r.hdr, 'the HDR post chain runs in the test browser');
+  check(r.frees === 0, `five resolution changes free no render target (${r.frees} freed, sizes ${r.sizes.join(' ')} inside ${r.cap[0]}x${r.cap[1]})`);
+  check(r.diff === 0, `a picture drawn in the corner of the big targets matches exactly-sized targets (${r.diff} of ${r.px} pixels differ by more than 1, largest ${r.maxd})`);
+  check(q[0].msaa === 2 && q[0].maxPR === 2 && q[0].startPR <= 2, `phone Auto: MSAA ${q[0].msaa}, at most ${q[0].maxPR}x`);
+  check(q[1].msaa === 4 && q[1].maxPR === 2 && q[1].minPR === 1 && q[1].startPR === 1.5 && q[1].shadows === 4096, 'Max (Auto on a Mac) keeps MSAA 4, 1-2x and 4096 shadows');
   await ctx.close();
 }
 

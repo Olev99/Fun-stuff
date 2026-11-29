@@ -103,6 +103,7 @@ export const QUALITY = {
     minPR: 1, maxPR: 2, startPR: 1.5, shafts: 1, lodDist: 2.2,
   },
   high: { name: 'high', shadows: 2048, shadowRadius: 2.2, treeShadows: true, density: 1.15, msaa: 4, bloom: true, weather: 1, grass: 1, minPR: 1.8, maxPR: 3, startPR: 2.5 },
-  auto: { name: 'auto', shadows: 2048, shadowRadius: 2.2, treeShadows: true, density: 1, msaa: 4, bloom: true, weather: 1, grass: 1, minPR: 1.35, maxPR: 2.4, startPR: 2 },
+  // Phone Auto: MSAA 2 and at most 2.0x keep the render targets under 50 MB on an 852x393 screen (MSAA 4 at 2.4x was about 155 MB).
+  auto: { name: 'auto', shadows: 2048, shadowRadius: 2.2, treeShadows: true, density: 1, msaa: 2, bloom: true, weather: 1, grass: 1, minPR: 1.35, maxPR: 2, startPR: 2 },
   low: { name: 'low', shadows: 1024, shadowRadius: 1.6, treeShadows: false, density: 0.7, msaa: 2, bloom: false, weather: 0.5, grass: 0.4, minPR: 1.2, maxPR: 1.6, startPR: 1.4 },
 };
