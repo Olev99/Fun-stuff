@@ -1,5 +1,5 @@
 // Online hardening and resilience checks (review batch C and D):
-//   leak    10 races and previews: GPU textures and geometries stay flat
+//   leak    12 races and previews: GPU textures and geometries stay flat; a battle frees its balloon materials
 //   dynres  dynamic resolution stops hunting and holds still behind a menu; the menu demo draws every other frame
 //   rtsize  a resolution change moves the viewport, not the render targets, and draws the same picture as
 //           targets of exactly that size; phone Auto is MSAA 2 at 2.0x at most, Max (Mac) unchanged
@@ -101,6 +101,18 @@ if (parts.includes('leak')) {
   const grew = (j) => [2, 3, 4, 5].filter((i) => mem[i + 6][j] > mem[i][j]).map((i) => `${mem[i][j]}->${mem[i + 6][j]}`);
   check(!grew(0).length, `textures stay flat over 12 races and previews ${grew(0).join(' ')}`);
   check(!grew(1).length, `geometries stay flat ${grew(1).join(' ')}`);
+  // Materials are not in renderer.info.memory: a battle's balloon and string materials must be freed with it.
+  const bat = await p.evaluate(() => {
+    const a = window.zoomies;
+    a.startFromMenu('battle'); a.paused = true;
+    const mats = new Set();
+    for (const k of a.race.karts) for (const g of k.balloonMeshes || []) { mats.add(g.userData.b.material); mats.add(g.userData.s.material); }
+    let freed = 0;
+    mats.forEach((m) => m.addEventListener('dispose', () => freed++));
+    a.disposeRace(); a.toTitle(); a.paused = true;
+    return [mats.size, freed];
+  });
+  check(bat[0] > 0 && bat[1] === bat[0], `a battle frees every balloon and string material (${bat[1]} of ${bat[0]})`);
   await ctx.close();
 }
 
