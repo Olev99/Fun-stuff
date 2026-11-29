@@ -28,7 +28,7 @@ import { ARENAS, arenaById } from './arenas.js';
 import { BATTLE_FIELD } from './battle.js';
 import { EV_MODES, EV_SEED_MAX } from './events.js';
 import { setMaxAniso } from './textures.js';
-import { fmtTime, ordinal } from './util.js';
+import { clamp, fmtTime, ordinal } from './util.js';
 import { NetSession } from './net.js';
 import { PostFX } from './post.js';
 import { installHeightFog } from './env.js';
@@ -36,6 +36,8 @@ import {
   loadCareer, saveCareer, newCareer, resetCareer as clearCareer, eventById, modOf, rivalFor, playerLoadout, paintById, aiLoadouts, applyResult, evPlan, evSeedFor,
 } from './career.js';
 import { kitOf } from './workshop.js';
+import { moveFocus, nudge } from './padnav.js';
+import { cleanRules, lapsXp } from './custom.js';
 
 const POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
 
@@ -150,6 +152,7 @@ class App {
     document.addEventListener('touchstart', () => {}, { passive: true });
     // Any tap unlocks (or, after a phone call or app switch, revives) audio.
     const kick = () => { if (!this.paused && !this.audio.ready) this.audio.unlock(); };
+    addEventListener('pointerdown', () => document.body.classList.remove('padnav'), true);
     for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(ev, kick, { capture: true, passive: true });
     document.addEventListener('dblclick', (e) => e.preventDefault());
     addEventListener('keydown', (e) => this.onKey(e));
@@ -209,6 +212,7 @@ class App {
       if (this.race) this.race.endPodium();
       return;
     }
+    if (this.photo) { if (e.code === 'Escape' || e.code === 'KeyP') this.photoDone(); return; }
     const inRace = this.race && this.race.mode !== 'demo';
     const scr = document.querySelector('#ui > .screen:not([hidden])');
     if (inRace && (e.code === 'KeyP' || e.code === 'Escape') && (!scr || scr.id === 'scr-pause')) {
@@ -217,8 +221,14 @@ class App {
       return;
     }
     if (!scr) return;
-    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
-      const b = scr.querySelector('.btn.hot:not([hidden]):not(:disabled)');
+    const ARROWS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+    if (ARROWS[e.code] && e.target.tagName !== 'SELECT' && e.target.tagName !== 'TEXTAREA') {
+      if (e.preventDefault) e.preventDefault();
+      if (!nudge(document.activeElement, ARROWS[e.code])) moveFocus(scr, ARROWS[e.code]);
+    } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      const f = document.activeElement;
+      // After arrow or d-pad navigation, Enter and A press the focused control; otherwise the screen's main button.
+      const b = document.body.classList.contains('padnav') && f && scr.contains(f) && f.matches('button, a[href], input[type=checkbox]') ? f : scr.querySelector('.btn.hot:not([hidden]):not(:disabled)');
       if (b) { e.preventDefault(); b.click(); }
     } else if (e.code === 'Escape') {
       const b = scr.querySelector('[data-go="back"]:not([hidden]), [data-go="close"]:not([hidden]), [data-go="menu"]:not([hidden])');
@@ -295,6 +305,7 @@ class App {
 
   // ---------------- views ----------------
   disposeRace() {
+    if (this.photo) { this.photo = null; $('photo').hidden = true; }
     this.hud.podium(null);
     if (this.race) {
       this.race.dispose();
@@ -398,7 +409,12 @@ class App {
       this.startRace({ mode, trackId: arena, reverse: false, player, grid, speedClass: s.speedClass, playerLoadout: this.menuLoadout(true) });
     } else {
       this.gp = null;
-      this.startRace({ mode, trackId: s.track, reverse: s.reverse, player: this.menuChar(), speedClass: s.speedClass, playerLoadout: this.menuLoadout(mode !== 'tt') });
+      // Quick Race can bring custom rules (custom.js); Time Trial never does.
+      const ru = mode === 'quick' ? cleanRules(s.rules) : cleanRules(null);
+      this.startRace({
+        mode, trackId: s.track, reverse: s.reverse, player: this.menuChar(), speedClass: s.speedClass, playerLoadout: this.menuLoadout(mode !== 'tt'),
+        laps: ru.laps, itemSet: ru.items, evMode: ru.ev || undefined, xpScale: lapsXp(ru.laps, trackById(s.track).laps),
+      });
     }
   }
 
@@ -464,7 +480,7 @@ class App {
     const trackDef = cfg.evOnly && def0.events ? { ...def0, events: def0.events.filter((id) => cfg.evOnly.includes(id)) } : def0;
     this.race = new Race(this, {
       mode: cfg.mode, trackDef, reverse: cfg.reverse, player: cfg.player, grid, speedClass: cfg.mode === 'tt' && !cfg.careerEv ? 'zoom' : cfg.speedClass, // free Time Trial is always Zoom: fair records
-      difficulty: cfg.difficulty || this.settings.difficulty, laps: cfg.laps || trackById(cfg.trackId).laps || 3,
+      difficulty: cfg.difficulty || this.settings.difficulty, laps: cfg.laps || trackById(cfg.trackId).laps || 3, itemSet: cfg.itemSet, xpScale: cfg.xpScale,
       loadouts, playerLoadout: cfg.playerLoadout, careerEv: cfg.careerEv || null, mods: cfg.mods || null, dailyEv: cfg.dailyEv || null,
       look: lookOf(this.career), ghost: cfg.ghost || null, evMode, evSeed,
     });
@@ -514,6 +530,7 @@ class App {
     if (!r || r.mode === 'demo' || this.paused || !['intro', 'countdown', 'race', 'wait'].includes(r.state)) return;
     document.querySelector('#scr-pause [data-go="restart"]').hidden = r.mode === 'mp';
     document.querySelector('#scr-pause [data-go="rescue"]').hidden = r.state !== 'race' || !r.player || r.player.finished;
+    document.querySelector('#scr-pause [data-go="photo"]').hidden = r.mode === 'mp' || !!this.session; // photo mode is single player only
     document.querySelector('#scr-pause [data-go="quit"]').textContent = this.careerRun ? 'Quit to career' : 'Quit to menu';
     if (r.mode === 'mp') {
       // Online races cannot stop for one player: show the menu but keep racing.
@@ -717,7 +734,7 @@ class App {
   profileAward(race, me, extra = {}) {
     const sum = awardRace(this.career, {
       ...this.evSummary(race, me),
-      mode: race.mode, place: me ? me.place : 0, gems: (race.player && race.player.gemsGot) || 0,
+      mode: race.mode, place: me ? me.place : 0, gems: (race.player && race.player.gemsGot) || 0, xpScale: race.xpScale,
       style: race.stylePts || 0, styleCounts: race.styleCounts, trackId: race.trackDef.id, online: race.mode === 'mp',
       racer: race.player && race.player.ch.id, body: race.player && race.player.bodyDef && race.player.bodyDef.id,
       bike: !!(race.player && race.player.bodyDef && race.player.bodyDef.kind === 'bike'), battle: !!race.battle, pops: race.battle ? (me && me.hits) || 0 : 0, ...extra,
@@ -1300,8 +1317,9 @@ class App {
     const slots = [];
     for (const h of hs) { slots.push({ id: h.id, slot: grid.length, nick: h.nick, look: h.look }); grid.push(h.char); }
     // Track events: the host's setting and one seed; every phone computes the same schedule from them.
-    const evMode = EV_MODES.includes(this.settings.trackEvents) ? this.settings.trackEvents : 'normal';
-    const cfg = { trackId: L.track, reverse: arena ? false : L.reverse, speedClass: L.speedClass, difficulty: L.difficulty, grid, humans: slots, evMode, evSeed: Math.floor(Math.random() * EV_SEED_MAX) };
+    const ru = cleanRules(L);
+    const evMode = EV_MODES.includes(ru.ev) ? ru.ev : EV_MODES.includes(this.settings.trackEvents) ? this.settings.trackEvents : 'normal';
+    const cfg = { trackId: L.track, reverse: arena ? false : L.reverse, speedClass: L.speedClass, difficulty: L.difficulty, grid, humans: slots, evMode, evSeed: Math.floor(Math.random() * EV_SEED_MAX), laps: arena ? 0 : ru.laps, items: arena ? 'all' : ru.items };
     ses.inRace = true;
     ses.send({ t: 'start', cfg });
     this.startNetRace(cfg);
@@ -1332,7 +1350,7 @@ class App {
     this.race = new Race(this, {
       mode: 'mp', trackDef: def, reverse: cfg.reverse, grid: cfg.grid, speedClass: cfg.speedClass, difficulty: cfg.difficulty,
       playerLoadout: this.menuLoadout(true), // your own kart only: each phone simulates its own
-      laps: def.laps || 3, net: ses, playerSlot: mine.slot, humans: ses.isHost ? cfg.humans.filter((h) => h.id !== 'host') : [],
+      laps: cfg.laps || def.laps || 3, itemSet: cfg.items, xpScale: lapsXp(cfg.laps, def.laps), net: ses, playerSlot: mine.slot, humans: ses.isHost ? cfg.humans.filter((h) => h.id !== 'host') : [],
       humanSlots: cfg.humans.map((h) => h.slot),
       nicks: Object.fromEntries(cfg.humans.map((h) => [h.slot, cleanNick(h.nick)])),
       looks: Object.fromEntries(cfg.humans.map((h) => [h.slot, cleanLook(h.look)])),
@@ -1403,7 +1421,8 @@ class App {
     dt = Math.min(dt, 0.05);
 
     this._pollPad();
-    if (!this.paused && this.view) {
+    if (this.photo) this._photoFrame(dt);
+    else if (!this.paused && this.view) {
       this.renderer.info.reset();
       // Hit-stop slows only the local simulation step, for a moment.
       let sim = dt;
@@ -1425,16 +1444,101 @@ class App {
     this.wheelPad.tick(dt);
   }
 
+  // ---------------- photo mode ----------------
+  // From the pause menu (single player only): the HUD goes away, the race stays frozen and the camera orbits the
+  // player's kart (drag, or pinch and scroll to zoom). Save PNG downloads what the canvas shows.
+  photoMode() {
+    const r = this.race, k = r && r.player;
+    if (!k || r.mode === 'demo' || r.mode === 'mp' || this.session || !this.paused) return;
+    const c = new THREE.Vector3(k.pos.x, k.pos.y + 1.2, k.pos.z);
+    const off = r.camera.position.clone().sub(c);
+    const d = off.length() || 8;
+    this.photo = { c, dist: clamp(d, 3, 40), yaw: Math.atan2(off.x, off.z), pitch: clamp(Math.asin(off.y / d), 0.03, 1.4), save: false };
+    this.ui.hideAll();
+    this.hud.show(false);
+    const el = $('photo');
+    el.hidden = false;
+    const hint = $('photo-hint');
+    hint.style.animation = 'none';
+    void hint.offsetWidth;
+    hint.style.animation = '';
+    if (!this._photoBound) {
+      this._photoBound = true;
+      const ptr = new Map();
+      let pinch = 0;
+      el.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.photo-bar')) return;
+        ptr.set(e.pointerId, [e.clientX, e.clientY]);
+        try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+        el.classList.add('drag');
+        pinch = 0;
+      });
+      el.addEventListener('pointermove', (e) => {
+        const P = this.photo, prev = ptr.get(e.pointerId);
+        if (!P || !prev) return;
+        const cur = [e.clientX, e.clientY];
+        ptr.set(e.pointerId, cur);
+        if (ptr.size === 1) {
+          P.yaw -= (cur[0] - prev[0]) * 0.008;
+          P.pitch = clamp(P.pitch + (cur[1] - prev[1]) * 0.006, 0.03, 1.4);
+        } else if (ptr.size === 2) {
+          const [a, b] = [...ptr.values()];
+          const dd = Math.hypot(a[0] - b[0], a[1] - b[1]);
+          if (pinch) P.dist = clamp(P.dist * (pinch / dd), 3, 40);
+          pinch = dd;
+        }
+      });
+      const up = (e) => { ptr.delete(e.pointerId); pinch = 0; if (!ptr.size) el.classList.remove('drag'); };
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', up);
+      el.addEventListener('wheel', (e) => { e.preventDefault(); if (this.photo) this.photo.dist = clamp(this.photo.dist * Math.exp(e.deltaY * 0.0012), 3, 40); }, { passive: false });
+      $('photo-save').addEventListener('click', () => { if (this.photo) this.photo.save = true; });
+      $('photo-done').addEventListener('click', () => this.photoDone());
+    }
+  }
+
+  photoDone() {
+    if (!this.photo) return;
+    this.photo = null;
+    $('photo').hidden = true;
+    this.hud.show(true);
+    this.ui.show('pause');
+  }
+
+  _photoFrame(dt) {
+    const P = this.photo, cam = this.race.camera, cp = Math.cos(P.pitch);
+    cam.position.set(P.c.x + Math.sin(P.yaw) * cp * P.dist, P.c.y + Math.sin(P.pitch) * P.dist, P.c.z + Math.cos(P.yaw) * cp * P.dist);
+    cam.lookAt(P.c);
+    if (this.post.active) this.post.render(this.view.scene, cam, this.view.grade, dt);
+    else this.renderer.render(this.view.scene, cam);
+    if (P.save) {
+      P.save = false;
+      // Straight after the draw, while the canvas still holds the frame.
+      this.canvas.toBlob((blob) => {
+        if (!blob) { this.hud.toast('Could not save the picture'); return; }
+        const a = document.createElement('a'), url = URL.createObjectURL(blob);
+        a.href = url;
+        a.download = `zoomies-${this.race.trackDef.id}-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }, 'image/png');
+    }
+  }
+
   // Controllers work the menus too: A = the hot button, B = back, Start = pause.
   _pollPad() {
     const inp = this.input;
     inp.pollPad();
     const E = inp.padEdges;
-    if (!E.a && !E.b && !E.start) return;
+    if (!E.a && !E.b && !E.start && !E.nav) return;
     const scr = document.querySelector('#ui > .screen:not([hidden])');
     const key = (code) => this.onKey({ code, target: document.body, preventDefault() {} });
     if (E.start) key('Escape');
-    else if (scr && E.a) key('Enter');
+    else if (scr && E.nav) {
+      if (!nudge(document.activeElement, E.nav)) moveFocus(scr, E.nav);
+    } else if (scr && E.a) key('Enter');
     else if (scr && E.b) key('Escape');
   }
 

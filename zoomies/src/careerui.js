@@ -128,15 +128,17 @@ export class CareerUI {
       this.sel = null;
     }
     const ch = list[currentChapter(c, list)];
-    // The very first visit starts with the scrapyard scene (not for saves that are already under way).
-    if (ch.prologue && !c.seen[`${ch.id}-prologue`] && !c.seen[`${ch.id}-intro`] && !totalStars(c)) stories.push({ key: `${ch.id}-prologue`, lines: ch.prologue, title: 'Prologue' });
-    if (!c.seen[`${ch.id}-intro`]) {
+    // The very first visit plays the scrapyard scene and goes straight into the first race (the chapter's
+    // own intro plays at the hub after it), so a new player is racing after five taps: Start your story, Let's go, then the three scene lines.
+    const first = ch.prologue && !c.seen[`${ch.id}-prologue`] && !c.seen[`${ch.id}-intro`] && !totalStars(c);
+    if (first) stories.push({ key: `${ch.id}-prologue`, lines: ch.prologue, title: 'Prologue' });
+    else if (!c.seen[`${ch.id}-intro`]) {
       stories.push({ key: `${ch.id}-intro`, lines: ch.intro, title: ch.name });
       this.ci = currentChapter(c, list);
     }
     this.render();
     this.ui.show('career');
-    if (stories.length) this.playStories(stories, () => this.ui.show('career'));
+    if (stories.length) this.playStories(stories, () => (first ? this.app.startCareerEvent(ch.events[0].id) : this.ui.show('career')));
   }
 
   render() {

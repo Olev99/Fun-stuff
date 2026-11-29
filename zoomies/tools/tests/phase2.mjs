@@ -334,7 +334,10 @@ await p.evaluate(async () => {
   const X = await import('./src/missions.js');
   // sit close to a level and leave one mission nearly done
   app.career.xp = 560;
-  const sum = P.awardRace(app.career, { mode: 'quick', place: 2, gems: 12, style: 40, trackId: 'sprout', styleCounts: { 'SPARK BOOST': 8, TRICK: 3 } });
+  // The day's three missions come from the date: pick the next day where this race moves at least one (some days offer only bike, balloon, clean-lap and perfect-start goals).
+  let day = X.dayStr();
+  for (let i = 1; i < 60 && !X.missionsFor(day).some((g) => ['gems', 'finish', 'top3', 'drift', 'trick'].includes(g.id)); i++) day = X.dayStr(new Date(Date.now() + i * 864e5));
+  const sum = P.awardRace(app.career, { mode: 'quick', place: 2, gems: 12, style: 40, trackId: 'sprout', styleCounts: { 'SPARK BOOST': 8, TRICK: 3 }, day });
   const html = app.rewardsFinish(sum);
   app.ui.results({
     title: '2nd place', sub: 'Sprout Speedway', html: html + '<div class="results"><div class="res me"><span class="p">2nd</span><span>Mochi</span><span></span><span class="pts">1:31.20</span></div></div>',

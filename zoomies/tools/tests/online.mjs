@@ -28,7 +28,11 @@ console.log('B players:', await B.$$eval('#lobby-players .pl:not(.empty)', els =
 await B.tap('#scr-lobby [data-go="char"]'); await B.waitForTimeout(800);
 await B.tap('#char-grid .card:nth-child(7)'); await B.waitForTimeout(300);
 await B.tap('#scr-char [data-go="next"]'); await B.waitForTimeout(1000);
-await A.tap('#lobby-settings [data-lb="track-next"]'); await A.waitForTimeout(800);
+await A.selectOption('#lobby-settings select[data-lb="track"]', 'coral'); await A.waitForTimeout(800);
+// the host sets custom rules; the guest's lobby shows them
+await A.tap('#lobby-settings [data-lb="laps-2"]'); await A.tap('#lobby-settings [data-lb="items-noattack"]'); await A.tap('#lobby-settings [data-lb="ev-wild"]'); await A.waitForTimeout(800);
+console.log('guest rules line:', (await B.textContent('#lobby-settings')).match(/Rules: [^T]*/)?.[0]);
+if (!/2 laps/.test(await B.textContent('#lobby-settings'))) console.log('FAIL the guest lobby does not show the rules; errors 1');
 console.log('A players after pick:', await A.$$eval('#lobby-players .pl:not(.empty)', els => els.map(e => e.textContent)));
 await A.screenshot({ path: 'mp-lobby-host.png' });
 await B.screenshot({ path: 'mp-lobby-guest.png' });
@@ -45,6 +49,10 @@ const st = async (p) => p.evaluate(() => { const r = window.zoomies.race; return
 console.log('A', JSON.stringify(await st(A)));
 console.log('B', JSON.stringify(await st(B)));
 // Track events: the guest computes the same schedule from the host's seed and mode.
+const ruleOf = (p) => p.evaluate(() => { const r = window.zoomies.race; return JSON.stringify({ laps: r.laps, set: r.itemSet, ev: r.opts.evMode, xp: +r.xpScale.toFixed(3) }); });
+const ruA = await ruleOf(A), ruB = await ruleOf(B);
+console.log('custom rules host:', ruA, '| guest:', ruB);
+if (ruA !== ruB || ruA !== JSON.stringify({ laps: 2, set: 'noattack', ev: 'wild', xp: 0.667 })) console.log('FAIL custom rules differ or are wrong; errors 1');
 const evOf = (p) => p.evaluate(() => { const r = window.zoomies.race; return JSON.stringify({ evs: !!r.evs, track: r.trackDef.id, sched: r.evs ? r.evs.sched : [] }); });
 const evA = await evOf(A), evB = await evOf(B);
 console.log('track events host:', evA.slice(0, 160), '| same on guest:', evA === evB);

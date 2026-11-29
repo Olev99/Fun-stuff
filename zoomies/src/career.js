@@ -65,8 +65,7 @@ export const CHAPTERS = [
     ai: { bodies: ['buggy'], up: 0 }, boss: { body: 'buggy', up: 1 },
     clue: 'Boost Corp sells every team the same "approved" kart, and hides fine print in the deal.',
     prologue: [
-      ['gramps', 'Found this under a mattress. One headlight, three good wheels. Four, if you squint.'],
-      ['gramps', 'She is the Rust Bucket. Do not hurt her feelings. She is sensitive. And leaky.'],
+      ['gramps', 'Found this under a mattress. One headlight, three good wheels. Four, if you squint. She is the Rust Bucket. Do not hurt her feelings. She is sensitive. And leaky.'],
       ['gramps', 'See the banner on the fence? BOOST CORP, official sponsor of the Zoomies Circuit. Every racer out there drives the same shiny kart they sell.'],
       ['gramps', 'We have a bucket and a gut feeling. That is a better plan than it sounds. First, one quick lap to shake the rust loose.'],
     ],

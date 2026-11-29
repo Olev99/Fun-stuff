@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, pbrMat, stdMat } from './util.js';
 import * as TX from './textures.js';
+import { filterTable } from './custom.js';
 
 export const ITEMS = {
   chili: { icon: '🌶️', name: 'Chili Boost', tip: 'instant speed' },
@@ -405,7 +406,7 @@ export class ItemSystem {
     const pool = this.race.mods && this.race.mods.items;
     if (pool) return pool[Math.floor(Math.random() * pool.length)];
     if (this.race.battle) return this.race.battle.roll(kart);
-    return weighted(rollTable(kart.place, this.race.karts.length));
+    return weighted(filterTable(rollTable(kart.place, this.race.karts.length), this.race.itemSet));
   }
 
   // Item Pouch (special part): a kart already holding an item can pick up a second one.
@@ -550,7 +551,7 @@ export class ItemSystem {
   surprise(kart) {
     if (kart.item || kart.rolling > 0) return;
     if (this.replica) { if (kart.isPlayer) this.race.net.claimBox(-1); return; }
-    this.give(kart, weighted(TABLE_MID));
+    this.give(kart, weighted(filterTable(TABLE_MID, this.race.itemSet)));
   }
 
   // Explosion or shockwave. Hits the karts this device simulates and tells

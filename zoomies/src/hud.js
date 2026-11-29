@@ -2,6 +2,8 @@ import { ITEMS, ITEM_ICONS, AIM_DEFAULT } from './items.js';
 import { fmtTime, ordinal } from './util.js';
 import { hudGoal } from './career.js';
 import { isDesktop } from './platform.js';
+import { threatOf } from './attackwarn.js';
+import { HelpHint, HELP_TEXT, arrowDeg } from './helphint.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -35,6 +37,17 @@ export class HUD {
     this.rearEl = $('hud-rear');
     this.evEl = $('hud-ev');
     this.driftEl = $('hud-drift');
+    this.warnEl = $('hud-warn');
+    this.warnId = null;
+    this.warnAt = -9;
+    this.helpEl = $('hud-help');
+    this.help = new HelpHint();
+    // The stuck-player hint's button: the same rescue as the pause menu, without pausing.
+    $('hh-btn').addEventListener('click', () => {
+      const r = this.app.race, k = r && r.player;
+      if (k && r.state === 'race' && !k.finished && k.respawnT <= 0) k.rescueReq = true;
+      this.help.kind = null;
+    });
     // Hold the minimap to look behind you.
     const look = (on) => (e) => { e.preventDefault(); this.app.input.lookBack = on; };
     this.map.addEventListener('pointerdown', look(true));
@@ -56,6 +69,10 @@ export class HUD {
     this.toastEl.className = '';
     this.hintEl.className = '';
     this.wrong.hidden = true;
+    this.help.reset();
+    this.helpEl.hidden = true;
+    this.warnEl.hidden = true;
+    this.warnId = null;
     this.speed.classList.remove('on');
     this.flash.style.opacity = 0;
     this._buildMap(race);
@@ -325,7 +342,28 @@ export class HUD {
       this.driftEl.querySelector('b').textContent = v > 1 ? v - 1 : '·';
     });
     this._set('rear', !!race.lookBack, (v) => { this.rearEl.hidden = !v; });
-    this._set('wrong', p.wrongWay > 1.2 && race.state === 'race', (v) => { this.wrong.hidden = !v; });
+    this._set('wrong', p.wrongWay > 1.2 && race.state === 'race' && this.help.kind !== 'wrong', (v) => { this.wrong.hidden = !v; });
+    // Incoming attack: a marker at the screen edge on the attacker's side, and a short beep for each new one.
+    const aw = this.app.settings.attackWarn;
+    const th = aw === 'off' || race.mode === 'demo' || race.state !== 'race' || p.finished ? null : threatOf(p, race.items.projectiles, dt);
+    this._set('warn', th ? 1 : 0, (v) => { this.warnEl.hidden = !v; });
+    if (th) {
+      const sx = Math.sin(th.bearing), cy = Math.cos(th.bearing);
+      this.warnEl.style.left = `${Math.round(50 + 43 * sx)}%`;
+      this.warnEl.style.top = `${Math.round(Math.min(80, Math.max(24, 50 - 34 * cy)))}%`;
+      this.warnEl.firstChild.style.transform = `rotate(${Math.round((th.bearing * 180) / Math.PI)}deg)`;
+      if (th.id !== this.warnId) {
+        this.warnId = th.id;
+        if (aw !== 'visual' && race.time - this.warnAt > 1) { this.warnAt = race.time; this.app.audio.play('warn'); }
+      }
+    } else this.warnId = null;
+    // Stuck, wrong way or off the road for a few seconds: one small hint per race (not while a lesson is teaching).
+    const hk = this.help.tick(p, dt, race.mode !== 'demo' && race.state === 'race' && !race.battle && !this.app.coach.teaching);
+    this._set('help', hk || '', (v) => {
+      this.helpEl.hidden = !v;
+      if (v) { $('hh-tx').textContent = HELP_TEXT[v]; $('hh-arrow').hidden = v !== 'wrong'; }
+    });
+    if (hk === 'wrong' && p.trk) $('hh-arrow').style.transform = `rotate(${arrowDeg(p.yaw, p.trk.tx, p.trk.tz)}deg)`;
     this._set('flash', Math.round(race.flash * 20), (v) => { this.flash.style.opacity = (v / 20) * 0.85; });
 
     this._event(race.evs && race.evs.hud);

@@ -48,6 +48,7 @@ const SUITES = {
   phase2b: ['phase2b.mjs', [], 20],
   onboarding: ['onboarding.mjs', [], 12],
   release: ['release.mjs', [], 20],
+  qol: ['qol.mjs', [], 20], // stuck hint, attack warnings, custom rules, photo mode
   'visual-audit': ['visual-audit.mjs', [], 30], // opt-in: in neither quick nor full
   balance: ['balance-check.mjs', [], 12], // opt-in: seeded AI races, checks the balance bands
 };

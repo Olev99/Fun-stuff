@@ -65,11 +65,9 @@ await p.waitForTimeout(600);
 check('intro done is saved', await p.evaluate(() => JSON.parse(localStorage.getItem('zoomies.settings.v1')).introDone === true));
 let n = 0;
 while (n++ < 30 && await p.evaluate(() => window.zoomies.ui.current === 'story')) { await p.tap('#scr-story .story-box'); await p.waitForTimeout(200); }
-await p.waitForTimeout(800);
-check('story leads to the career hub', await p.evaluate(() => window.zoomies.ui.current === 'career'));
-await p.tap('#ev-list [data-ev="c1-0"]');
-await p.tap('#car-go');
 await p.waitForTimeout(1500);
+// Title to the first race: Start your story, Let's go, then three story taps = 5 taps.
+check('first race starts after 5 taps (story + controls step + 3 story lines)', n - 1 === 3, `${n - 1} story taps`);
 const r0 = await p.evaluate(() => ({ ev: window.zoomies.race && window.zoomies.race.careerEv && window.zoomies.race.careerEv.id, teaching: window.zoomies.coach.teaching }));
 check('new-save flow reaches the first race', r0.ev === 'c1-0', JSON.stringify(r0));
 check('lessons are on in the prologue', r0.teaching);
@@ -239,7 +237,8 @@ await p.evaluate(() => { window.zoomies.paused = false; });
 await p.screenshot({ path: 'onb/14-school-done.png' });
 await p.tap('#res-buttons [data-go="schoolout"]');
 await p.waitForTimeout(500);
-check('Done goes back to the career hub', await p.evaluate(() => window.zoomies.ui.current === 'career'));
+// The chapter intro (skipped on the way into the first race) plays first on this fresh save.
+check('Done goes back to the career (its chapter intro first)', await p.evaluate(() => ['career', 'story'].includes(window.zoomies.ui.current)));
 await p.screenshot({ path: 'onb/15-hub.png' });
 
 // reload: an existing player never sees the intro again
@@ -276,6 +275,44 @@ await p.evaluate(() => { const app = window.zoomies, k = app.race.player; app.co
 check('desktop: lessons end after the item lesson', await p.evaluate(() => !window.zoomies.coach.teaching && window.zoomies.settings.lessonsDone));
 await p.evaluate(() => { const app = window.zoomies; app.settings.tips = {}; app.coach.lastTip = -99; app.coach.event('orb', null, app.race.player); app.coach.tick(0.1); });
 await shot(p, 'onb/19-tip-desktop.png');
+
+// ---------------- controller and keyboard menu navigation ----------------
+for (const touch of [true, false]) {
+  const tag = touch ? 'phone' : 'desktop';
+  p = await open(touch);
+  await p.evaluate(() => { const a = window.zoomies; a.settings.introDone = true; a.toTitle(); a.paused = false; });
+  const cur = () => p.evaluate(() => { const f = document.activeElement; return { go: f && f.dataset ? f.dataset.go || f.id : '', inTitle: !!(f && f.closest && f.closest('#scr-title')), padnav: document.body.classList.contains('padnav'), screen: window.zoomies.ui.current }; });
+  await p.keyboard.press('ArrowDown');
+  let f1 = await cur();
+  check(`${tag}: first arrow key focuses a title button and shows the focus ring`, f1.inTitle && f1.padnav, JSON.stringify(f1));
+  await p.keyboard.press('ArrowDown');
+  const f2 = await cur();
+  check(`${tag}: next arrow key moves focus`, f2.inTitle && f2.go !== f1.go, `${f1.go} -> ${f2.go}`);
+  await shot(p, `onb/nav-focus-${tag}.png`);
+  await p.keyboard.press('ArrowUp');
+  check(`${tag}: arrow up goes back`, (await cur()).go === f1.go);
+  // a game controller: d-pad down moves, A presses the focused button, B goes back
+  await p.evaluate(() => {
+    window.__pad = { id: 'test', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    navigator.getGamepads = () => [window.__pad];
+  });
+  const press = async (i) => {
+    await p.evaluate((i) => { window.__pad.buttons[i] = { pressed: true, value: 1 }; }, i);
+    await p.waitForTimeout(450);
+    await p.evaluate((i) => { window.__pad.buttons[i] = { pressed: false, value: 0 }; }, i);
+    await p.waitForTimeout(250);
+  };
+  await p.evaluate(() => document.querySelector('#scr-title [data-go="quick"]').focus());
+  await press(13);
+  const f3 = await cur();
+  check(`${tag}: d-pad down moves focus`, f3.go !== 'quick' && f3.inTitle, f3.go);
+  await p.evaluate(() => document.querySelector('#scr-title [data-go="quick"]').focus());
+  await press(0);
+  check(`${tag}: A presses the focused button`, (await cur()).screen === 'char', (await cur()).screen);
+  await press(1);
+  check(`${tag}: B goes back`, (await cur()).screen === 'title', (await cur()).screen);
+  await p.context().close();
+}
 
 await b.close();
 console.log(`errors ${fails}`);

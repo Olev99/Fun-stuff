@@ -97,6 +97,97 @@ for (const [name, mut] of [
   ['fractional slot', (c) => { c.humans[0].slot = 0.5; return c; }], ['id not a string', (c) => { c.humans[0].id = 7; return c; }],
 ]) check(`validStart refuses ${name}`, N.validStart(mut(good())) === false);
 
+// ---- menu navigation: nearest control in the pressed direction ----
+const { pickNext } = await src('padnav.js');
+{
+  const r = (x, y) => ({ x, y, w: 100, h: 40 });
+  const grid = [r(0, 0), r(120, 0), r(0, 60), r(120, 60), r(0, 120)]; // 2 columns, 3 rows
+  check('pickNext right', pickNext(grid, 0, 'right') === 1);
+  check('pickNext down', pickNext(grid, 0, 'down') === 2 && pickNext(grid, 3, 'down') === 4 && pickNext(grid, 1, 'down') === 3);
+  check('pickNext up and left', pickNext(grid, 4, 'up') === 2 && pickNext(grid, 1, 'left') === 0);
+  check('pickNext stops at an edge', pickNext(grid, 0, 'left') === -1 && pickNext(grid, 0, 'up') === -1 && pickNext(grid, 4, 'down') === -1);
+  check('pickNext prefers the same row over a far column', pickNext([r(0, 0), r(130, 4), r(0, 300)], 0, 'right') === 1);
+}
+
+// ---- stuck-player hint: once per race, only after several seconds of trouble ----
+{
+  const H = await src('helphint.js');
+  const k = (o = {}) => ({ finished: false, respawnT: 0, offroad: false, grounded: true, wrongWay: 0, stuck: 0, ...o });
+  const run = (h, kart, secs, dt = 0.1) => { let r = null; for (let t = 0; t < secs; t += dt) r = h.tick(kart, dt, true); return r; };
+  let h = new H.HelpHint();
+  check('hint: quiet on a normal drive', run(h, k(), 20) === null);
+  check('hint: wrong way shows after the threshold', run(h, k({ wrongWay: 3 }), 0.2) === 'wrong');
+  check('hint: it goes away once the trouble clears', run(h, k(), 3) === null);
+  check('hint: and never comes back in the same race', run(h, k({ stuck: 2 }), 1) === null && run(h, k({ wrongWay: 4 }), 1) === null);
+  h.reset();
+  check('hint: a new race can show it again', run(h, k({ stuck: 2 }), 0.2) === 'stuck');
+  h = new H.HelpHint();
+  check('hint: off road needs 4 s in a row', run(h, k({ offroad: true }), 3.5) === null && run(h, k({ offroad: true }), 1) === 'off');
+  h = new H.HelpHint();
+  check('hint: not while inactive, finished or respawning', h.tick(k({ wrongWay: 9 }), 1, false) === null && h.tick(k({ wrongWay: 9, finished: true }), 1, true) === null && h.tick(k({ wrongWay: 9, respawnT: 1 }), 1, true) === null);
+  h = new H.HelpHint();
+  run(h, k({ wrongWay: 3 }), 0.2);
+  check('hint: hides itself after 7 s even if the trouble stays', run(h, k({ wrongWay: 3 }), 8) === null);
+  check('hint arrow points along the road', H.arrowDeg(0, 0, 1) === 0 && Math.abs(H.arrowDeg(0, 0, -1)) === 180 && H.arrowDeg(Math.PI / 2, 0, 1) === 90 && H.arrowDeg(-Math.PI / 2, 0, 1) === -90);
+}
+
+// ---- incoming-attack warnings ----
+{
+  const { threatOf } = await src('attackwarn.js');
+  const kart = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 20 }, yaw: 0 }; // facing +z at 20 m/s
+  const proj = (type, x, z, vx, vz, o = {}) => ({ id: 1, type, owner: null, pos: { x, z }, vel: { x: vx, z: vz }, ...o });
+  const behind = threatOf(kart, [proj('ball', 0, -30, 0, 40)]); // 30 m back, 20 m/s closing: 1.5 s
+  check('attack warning: ball coming from behind', behind && Math.abs(Math.abs(behind.bearing) - Math.PI) < 0.01 && behind.eta < 2, JSON.stringify(behind));
+  const left = threatOf(kart, [proj('ball', 25, 0, -30, 20)]); // from the left (+x is left)
+  check('attack warning: from the left is a negative bearing', left && left.bearing < -1.2 && left.bearing > -1.9, JSON.stringify(left));
+  const right = threatOf(kart, [proj('firework', -25, 0, 30, 20)]);
+  check('attack warning: from the right is a positive bearing', right && right.bearing > 1.2 && right.bearing < 1.9, JSON.stringify(right));
+  check('attack warning: one that passes wide is ignored', threatOf(kart, [proj('ball', 20, -30, 0, 40)]) === null);
+  check('attack warning: your own and far or slow items are ignored', threatOf(kart, [proj('ball', 0, -30, 0, 40, { owner: kart }), proj('ball', 0, -80, 0, 60), proj('ball', 0, -30, 0, 21)]) === null);
+  check('attack warning: honey and other non-throwables are ignored', threatOf(kart, [proj('twister', 0, -30, 0, 40)]) === null);
+  const bee = threatOf(kart, [proj('bee', 5, -20, 0, 25, { target: kart })]);
+  check('attack warning: a bee locked on warns even off line', bee && bee.type === 'bee');
+  check('attack warning: a bee locked on someone else does not', threatOf(kart, [proj('bee', 5, -20, 0, 25, { target: {} })]) === null);
+  const near = threatOf(kart, [proj('ball', 0, -40, 0, 40, { id: 1 }), proj('ball', 0, -20, 0, 40, { id: 2 })]);
+  check('attack warning: the most urgent one wins', near && near.id === 2);
+  // a replica without a velocity: estimated over a few frames
+  const rep = { id: 9, type: 'ball', owner: null, pos: { x: 0, z: -30 }, target: {} };
+  let r = null;
+  for (let i = 0; i < 12; i++) { rep.pos.z += 40 / 60; r = threatOf(kart, [rep], 1 / 60); }
+  check('attack warning: a replica with no velocity is tracked by its movement', r && r.id === 9, JSON.stringify(r));
+}
+
+// ---- custom rules (Quick Race and the online lobby) ----
+{
+  const R = await src('custom.js');
+  check('cleanRules keeps good values', canon(R.cleanRules({ laps: 4, items: 'boosts', ev: 'wild' })) === canon({ laps: 4, items: 'boosts', ev: 'wild' }));
+  for (const bad of [null, 5, 'x', [], { laps: 6 }, { laps: -1 }, { laps: 2.5 }, { laps: '3' }, { items: 'constructor' }, { items: '__proto__' }, { ev: 'chaos' }, { laps: 9, items: 7, ev: {} }]) {
+    const c = R.cleanRules(bad);
+    check(`cleanRules turns ${JSON.stringify(bad)} into allowed values`, [0, 1, 2, 3, 4, 5].includes(c.laps) && ['all', 'noattack', 'boosts'].includes(c.items) && ['', 'off', 'normal', 'wild'].includes(c.ev));
+  }
+  check('cleanRules: out-of-range laps fall back to the standard rule', R.cleanRules({ laps: 6 }).laps === 0 && R.cleanRules({ laps: 2.5 }).laps === 0 && R.cleanRules({ items: 'constructor' }).items === 'all');
+  check('isCustom', !R.isCustom(null) && !R.isCustom(R.DEFAULT_RULES) && R.isCustom({ laps: 1 }) && R.isCustom({ items: 'noattack' }) && R.isCustom({ ev: 'off' }));
+  const IT = await src('items.js');
+  const table = IT.rollTable(4, 8);
+  const boosts = Object.keys(R.filterTable(table, 'boosts')), noatk = Object.keys(R.filterTable(table, 'noattack'));
+  check('boosts-only table has boosts and nothing that hurts', boosts.length >= 4 && boosts.every((k) => ['chili', 'chili3', 'rainbow', 'rocket', 'warp', 'magnet', 'pogo', 'gems'].includes(k)), boosts.join());
+  check('no-attacks table keeps defence and boosts, drops every attack', noatk.includes('bubble') && noatk.includes('chili') && !['honey', 'oil', 'ball', 'bee', 'storm', 'boomerang', 'bomb', 'horn', 'firework', 'twister', 'freeze', 'drum', 'mirror'].some((k) => noatk.includes(k)), noatk.join());
+  for (const place of [1, 4, 8]) {
+    const t = IT.rollTable(place, 8);
+    check(`filtered tables never end up empty (place ${place})`, Object.keys(R.filterTable(t, 'boosts')).length > 0 && Object.keys(R.filterTable(t, 'noattack')).length > 0);
+  }
+  check('all items leaves the table alone', R.filterTable(table, 'all') === table && R.filterTable(table, undefined) === table);
+  check('lapsXp: fewer laps pay in proportion, more never pay extra', R.lapsXp(1, 3) === 1 / 3 && R.lapsXp(3, 3) === 1 && R.lapsXp(5, 3) === 1 && R.lapsXp(0, 3) === 1);
+  const cl = N.cleanLobby({ track: 'sprout', laps: 99, items: 'evil', ev: 'wild', reverse: true });
+  check('cleanLobby validates the rules a guest receives', cl && cl.laps === 0 && cl.items === 'all' && cl.ev === 'wild' && cl.reverse === true, canon(cl));
+  const sv = Object.assign(good(), { laps: 3, items: 'noattack' });
+  check('validStart keeps allowed rules', N.validStart(sv) && sv.laps === 3 && sv.items === 'noattack');
+  const sv2 = Object.assign(good(), { laps: 12, items: { x: 1 } });
+  check('validStart replaces bad rules with the standard ones', N.validStart(sv2) && sv2.laps === 0 && sv2.items === 'all');
+  const sv3 = good();
+  check('validStart adds the standard rules when the host sent none', N.validStart(sv3) && sv3.laps === 0 && sv3.items === 'all');
+}
+
 console.log(`node tier: ${checks} checks in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 console.log('errors', fails);
 process.exit(fails ? 1 : 0);

@@ -69,7 +69,7 @@ export function awardRace(c, info) {
   // mode pays XP.
   if (info.coins !== undefined) coins = info.coins;
   // Style points count for half, so levels come from racing well, not farming tricks.
-  xp = (info.mode === 'tt' ? 50 : 40 + (PLACE_XP[place - 1] || 8)) + Math.round((info.style || 0) / 2) + (info.online ? 30 : 0) + (info.xpBonus || 0);
+  xp = Math.round((info.mode === 'tt' ? 50 : 40 + (PLACE_XP[place - 1] || 8)) * Math.min(1, Math.max(0.2, info.xpScale ?? 1))) + Math.round((info.style || 0) / 2) + (info.online ? 30 : 0) + (info.xpBonus || 0);
   // stats
   addStat(c, 'races');
   // Race wins and podiums (battles have their own trophy).

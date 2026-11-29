@@ -412,6 +412,10 @@ export class Audio {
         this._tone('square', 988, 988, 0.07, 0.1);
         this._tone('square', 1319, 1319, 0.22, 0.1, 0.07);
         break;
+      case 'warn':
+        this._tone('square', 760, 760, 0.07, 0.1);
+        this._tone('square', 760, 760, 0.07, 0.1, 0.11);
+        break;
       case 'uiBack':
         this._tone('triangle', 660, 440, 0.08, 0.12);
         break;

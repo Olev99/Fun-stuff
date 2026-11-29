@@ -3,6 +3,7 @@ const REC = 'zoomies.records.v1';
 
 import { isTouch, isDesktop } from './platform.js';
 import { store } from './ledger.js';
+import { cleanRules, DEFAULT_RULES } from './custom.js';
 
 export const DEFAULTS = {
   // Phones: tilt | touch. Computers: keys (keyboard or gamepad) | wheel (a phone as a wheel).
@@ -25,7 +26,9 @@ export const DEFAULTS = {
   tags: 'all', // name tags over karts: all | friends | off
   assist: 'light', // steering assist: off | light | strong (new saves start on Light)
   shake: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'normal', // screen shake: off | low | normal
+  rules: { ...DEFAULT_RULES }, // Quick Race custom rules (custom.js)
   trackEvents: 'normal', // track events in quick races, cups and battles: off | normal | wild
+  attackWarn: 'full', // incoming-attack marker and beep: full | visual | off
   evWarn: 'full', // track event warnings: full (announcer line, 4-5 s) | short (3 s)
   workshopParts: true, // Workshop parts count in quick races, cups, battles and online (not in time trials or the daily and weekly)
   textSize: 'normal', // normal | large (scales HUD and menu text)
@@ -58,6 +61,7 @@ export function loadSettings() {
   if (!isDesktop && (out.steering === 'keys' || out.steering === 'wheel')) out.steering = 'tilt';
   if (!['normal', 'large'].includes(out.textSize)) out.textSize = 'normal';
   out.leftHanded = out.leftHanded === true;
+  out.rules = cleanRules(out.rules);
   return out;
 }
 
