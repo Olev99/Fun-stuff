@@ -19,6 +19,9 @@ jobs:
         run: node zoomies/tools/stamp.mjs && git diff --exit-code
       - name: Node tests (no browser)
         run: node zoomies/tools/tests/node-tier.mjs
+      # Every module parses; unused exports are printed as warnings only.
+      - name: Lint
+        run: node zoomies/tools/lint.mjs
       # Chromium for the browser suites, from the same Playwright version as package.json.
       # Installed under /opt/pw-browsers, where chrome.mjs looks, so CHROME is not needed.
       - name: Install Chromium
