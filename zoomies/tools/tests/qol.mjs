@@ -102,6 +102,54 @@ for (const touch of [true, false]) {
   await p.evaluate(() => { window.zoomies.ui.overlay('settings', 'title'); });
   check(`${tag}: Settings has the warnings row`, await p.isVisible('#set-awarn') && (await p.$$eval('#set-awarn button', (b) => b.map((x) => x.textContent))).join() === 'Full,Visual,Off');
   await p.context().close();
+
+  // ---------------- 3. Quick Race custom rules ----------------
+  p = await open(touch);
+  const tap = (sel) => (touch ? p.tap(sel) : p.click(sel));
+  await tap('#scr-title [data-go="quick"]');
+  await p.waitForTimeout(500);
+  await tap('#scr-char [data-go="next"]');
+  await p.waitForTimeout(500);
+  check(`${tag}: the Rules button is on the Quick Race track screen`, await p.isVisible('#rules-btn') && (await p.textContent('#rules-btn')) === 'Rules');
+  await tap('#rules-btn');
+  await p.waitForTimeout(300);
+  check(`${tag}: it opens the rules panel`, await p.isVisible('#rules-pop'));
+  await tap('#rule-laps [data-v="laps-2"]');
+  await tap('#rule-items [data-v="items-boosts"]');
+  await tap('#rule-ev [data-v="ev-off"]');
+  await p.waitForTimeout(200);
+  await shot(p, `qol/rules-quick-${tag}.png`);
+  const sv = await p.evaluate(() => JSON.parse(localStorage.getItem('zoomies.settings.v1')).rules);
+  check(`${tag}: the choices are saved`, sv && sv.laps === 2 && sv.items === 'boosts' && sv.ev === 'off', JSON.stringify(sv));
+  check(`${tag}: the button shows custom rules are on`, /\u2731/.test(await p.textContent('#rules-btn')));
+  await p.evaluate(() => { window.zoomies.paused = true; });
+  await tap('#scr-track [data-go="race"]');
+  await p.waitForTimeout(800);
+  const rr = await p.evaluate(async () => {
+    const r = window.zoomies.race, C = await import('./src/custom.js');
+    const rolls = new Set();
+    for (let i = 0; i < 300; i++) rolls.add(r.items.roll(r.player));
+    return { mode: r.mode, laps: r.laps, set: r.itemSet, ev: r.evs ? r.evs.sched.length : 0, xp: r.xpScale, rolls: [...rolls], okBoost: [...rolls].every((k) => ['chili', 'chili3', 'rainbow', 'rocket', 'warp', 'magnet', 'pogo', 'gems'].includes(k)) };
+  });
+  check(`${tag}: Quick Race runs 2 laps, boosts only, no events`, rr.mode === 'quick' && rr.laps === 2 && rr.set === 'boosts' && rr.ev === 0 && rr.okBoost, JSON.stringify(rr));
+  check(`${tag}: two laps on a 3-lap track pay two thirds XP`, Math.abs(rr.xp - 2 / 3) < 1e-9, String(rr.xp));
+  // No attacks, and the rule survives a retry
+  await p.evaluate(() => { window.zoomies.settings.rules = { laps: 0, items: 'noattack', ev: 'wild' }; window.zoomies.ui.mode = 'quick'; window.zoomies.startFromMenu('quick'); window.zoomies.paused = true; });
+  await p.waitForTimeout(500);
+  const rn = await p.evaluate(() => {
+    const r = window.zoomies.race;
+    const bad = new Set(['honey', 'oil', 'ball', 'bee', 'storm', 'boomerang', 'bomb', 'horn', 'firework', 'twister', 'mirror', 'freeze', 'drum']);
+    let n = 0;
+    for (let i = 0; i < 400; i++) if (bad.has(r.items.roll(r.karts[(i % 7) + 1]))) n++;
+    return { laps: r.laps, set: r.itemSet, attacks: n, ev: r.opts.evMode, xp: r.xpScale };
+  });
+  check(`${tag}: No attacks never rolls an attack; laps 0 = the track's own; events Wild`, rn.laps === 3 && rn.set === 'noattack' && rn.attacks === 0 && rn.ev === 'wild' && rn.xp === 1, JSON.stringify(rn));
+  // Time Trial ignores the rules
+  await p.evaluate(() => { window.zoomies.settings.rules = { laps: 1, items: 'boosts', ev: 'wild' }; window.zoomies.ui.mode = 'tt'; window.zoomies.startFromMenu('tt'); window.zoomies.paused = true; });
+  await p.waitForTimeout(500);
+  const tt = await p.evaluate(() => { const r = window.zoomies.race; return { mode: r.mode, laps: r.laps, set: r.itemSet, ev: r.opts.evMode, xp: r.xpScale }; });
+  check(`${tag}: Time Trial keeps the fixed rules`, tt.mode === 'tt' && tt.laps === 3 && tt.set === 'all' && tt.ev === 'off' && tt.xp === 1, JSON.stringify(tt));
+  await p.context().close();
 }
 
 await b.close();

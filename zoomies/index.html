@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <!-- Content-Security-Policy: tools/stamp.mjs fills in the hashes of the inline scripts (script-src). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-nrmF3LaRu6kdWP8RtxF2y1f7UdctjcmRy8tGL7vCV8Q=' 'sha256-t1yTbdPVcIjJwgv3sdiX4kxRX8ef3pABc1/gr3RUc34='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-nrmF3LaRu6kdWP8RtxF2y1f7UdctjcmRy8tGL7vCV8Q=' 'sha256-D9wo4iaROgci/DNt/iteEzK+eMtlVGj9VmzY+PRY25Q='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="zoomies-version" content="09a5d68">
+<meta name="zoomies-version" content="4df1090">
 <title>Zoomies!</title>
 <meta name="description" content="A tilt-to-steer kart racer for your phone. Drift, boost and bump your way to the podium.">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -248,12 +248,18 @@ html.desktop .menu { width: min(340px, calc(42 * var(--vw))); }
 .lobby-settings { display: grid; gap: 8px; align-content: start; }
 .lobby-settings .row { padding: 6px 8px; flex-wrap: wrap; }
 .lobby-settings .seg, .lobby-settings select { flex: 1 1 auto; }
-.lobby-settings .seg button { flex: 1 1 auto; }
+.lobby-settings .seg button { flex: 1 1 auto; padding: 8px 8px 7px; }
 .lobby-settings select { min-width: 0; max-width: 100%; font-family: var(--font-display); font-size: calc(13px * var(--ts)); padding: 7px 8px 6px; border-radius: 12px; border: 3px solid var(--ink); background: var(--cream); color: var(--ink); touch-action: manipulation; }
 .picker { display: flex; align-items: center; gap: 6px; }
 .picker button { width: 34px; height: 34px; border-radius: 10px; border: 3px solid var(--ink); background: var(--cream); color: var(--ink); font-family: var(--font-display); font-size: calc(14px * var(--ts)); cursor: pointer; }
 .picker span { font-family: var(--font-display); font-size: calc(12.5px * var(--ts)); min-width: 9em; text-align: center; }
 .lobby-summary { font-weight: 700; font-size: calc(13px * var(--ts)); line-height: 1.5; color: var(--cream); }
+.rules-pop { display: grid; gap: 6px; padding: 8px 10px; margin: 0 0 6px; }
+.rules-pop[hidden] { display: none; }
+.rules-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-size: calc(12px * var(--ts)); color: var(--muted); font-weight: 700; }
+.rules-head b { font-family: var(--font-display); font-weight: 400; font-size: calc(14px * var(--ts)); color: var(--sun); }
+.rules-pop .row { padding: 4px 8px; flex-wrap: wrap; } .rules-pop .seg { flex: 1 1 auto; } .rules-pop .seg button { flex: 1 1 auto; padding: 6px 8px 5px; }
+.rules-pop .hint { margin: 0; font-weight: 600; font-size: calc(11.5px * var(--ts)); color: var(--muted); }
 .lobby-summary b { color: var(--sun); font-weight: 800; }
 @media (max-width: 640px) { .lobby-cols { grid-template-columns: 1fr; } }
 body.padnav #ui :focus { outline: 4px solid var(--sun); outline-offset: 3px; }
@@ -1216,9 +1222,17 @@ html[data-ts="large"] { --ts: 1.2; }
       <label class="toggle" id="reverse-wrap"><input type="checkbox" id="reverse"> Reverse</label>
     </div>
   </div>
+  <div class="rules-pop panel" id="rules-pop" hidden>
+    <div class="rules-head"><b>Custom rules</b><span>Quick Race only. Reverse is the switch above.</span></div>
+    <div class="row"><span class="lbl">Laps</span><div class="seg" id="rule-laps" role="radiogroup" aria-label="Laps"></div></div>
+    <div class="row"><span class="lbl">Items</span><div class="seg" id="rule-items" role="radiogroup" aria-label="Items"></div></div>
+    <div class="row"><span class="lbl">Track events</span><div class="seg" id="rule-ev" role="radiogroup" aria-label="Track events"></div></div>
+    <p class="hint">Custom rules pay XP only, like all quick play. Fewer laps than the track's own pay proportionally less.</p>
+  </div>
   <div class="track-row" id="track-row"></div>
   <div class="bottom-bar">
     <span class="ws-line" id="ws-line"></span>
+    <button class="btn alt small" id="rules-btn" aria-expanded="false" hidden>Rules</button>
     <button class="btn ghost small" data-go="back">Back</button>
     <button class="btn hot" data-go="race">Race!</button>
   </div>
@@ -1701,7 +1715,7 @@ html[data-ts="large"] { --ts: 1.2; }
     }
   }, 9000);
 </script>
-<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js?v=8b618bd9", "./src/ai.js": "./src/ai.js?v=7a6fe224", "./src/arenas.js": "./src/arenas.js?v=3c7b65f4", "./src/attackwarn.js": "./src/attackwarn.js?v=ad0a8470", "./src/audio.js": "./src/audio.js?v=dd6b98e7", "./src/backup.js": "./src/backup.js?v=912036f1", "./src/battle.js": "./src/battle.js?v=dd2887c9", "./src/career.js": "./src/career.js?v=90fc8931", "./src/careerui.js": "./src/careerui.js?v=98866fb8", "./src/characters.js": "./src/characters.js?v=86619e10", "./src/coach.js": "./src/coach.js?v=d2a23bd0", "./src/cosmetics.js": "./src/cosmetics.js?v=abd1fa3e", "./src/cupsave.js": "./src/cupsave.js?v=1aeffdc2", "./src/env.js": "./src/env.js?v=de0c051a", "./src/events.js": "./src/events.js?v=9181b74f", "./src/evint.js": "./src/evint.js?v=b1c86a32", "./src/ghost.js": "./src/ghost.js?v=107fd34e", "./src/ghostlink.js": "./src/ghostlink.js?v=7957bf0f", "./src/gumballui.js": "./src/gumballui.js?v=53c25e2f", "./src/helphint.js": "./src/helphint.js?v=ff760d33", "./src/hud.js": "./src/hud.js?v=324e6a10", "./src/input.js": "./src/input.js?v=07deb9c3", "./src/items.js": "./src/items.js?v=486aa76d", "./src/kart.js": "./src/kart.js?v=29ec60cf", "./src/karts.js": "./src/karts.js?v=fb81fb32", "./src/league.js": "./src/league.js?v=5d268b5b", "./src/ledger.js": "./src/ledger.js?v=2f09ea2f", "./src/main.js": "./src/main.js?v=53a15cbe", "./src/mastery.js": "./src/mastery.js?v=eff00973", "./src/medals.js": "./src/medals.js?v=c18eeb44", "./src/missions.js": "./src/missions.js?v=d4a9ad92", "./src/music.js": "./src/music.js?v=8b46ec01", "./src/nametags.js": "./src/nametags.js?v=a9083166", "./src/net.js": "./src/net.js?v=5b3f7685", "./src/nextup.js": "./src/nextup.js?v=b88378c8", "./src/padnav.js": "./src/padnav.js?v=77f97ba9", "./src/particles.js": "./src/particles.js?v=3a9fc609", "./src/parts.js": "./src/parts.js?v=a74ec9ae", "./src/platform.js": "./src/platform.js?v=9b29beb2", "./src/post.js": "./src/post.js?v=275812a2", "./src/prizes.js": "./src/prizes.js?v=d0bd0c6d", "./src/profile.js": "./src/profile.js?v=d873c7bd", "./src/pwa.js": "./src/pwa.js?v=bed58c2f", "./src/race.js": "./src/race.js?v=26c1e433", "./src/safeui.js": "./src/safeui.js?v=ce8fe585", "./src/settings.js": "./src/settings.js?v=42b9641c", "./src/showroom.js": "./src/showroom.js?v=9c1ffc89", "./src/skids.js": "./src/skids.js?v=d3412579", "./src/sync.js": "./src/sync.js?v=a94059e2", "./src/textures.js": "./src/textures.js?v=3788ad43", "./src/track.js": "./src/track.js?v=1205e3cc", "./src/tracks.js": "./src/tracks.js?v=0b41fa15", "./src/ui.js": "./src/ui.js?v=14b65f0c", "./src/util.js": "./src/util.js?v=a73dbefb", "./src/weather.js": "./src/weather.js?v=ee78c56b", "./src/weekly.js": "./src/weekly.js?v=2e44e8c7", "./src/wheel.js": "./src/wheel.js?v=3d232793", "./src/workshop.js": "./src/workshop.js?v=95b4c77f", "./src/world.js": "./src/world.js?v=eb3564ff", "./vendor/qrcode.mjs": "./vendor/qrcode.mjs?v=293e7e0e" } }</script>
-<script type="module" src="./src/main.js?v=53a15cbe"></script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js?v=8b618bd9", "./src/ai.js": "./src/ai.js?v=7a6fe224", "./src/arenas.js": "./src/arenas.js?v=3c7b65f4", "./src/attackwarn.js": "./src/attackwarn.js?v=ad0a8470", "./src/audio.js": "./src/audio.js?v=dd6b98e7", "./src/backup.js": "./src/backup.js?v=912036f1", "./src/battle.js": "./src/battle.js?v=dd2887c9", "./src/career.js": "./src/career.js?v=90fc8931", "./src/careerui.js": "./src/careerui.js?v=98866fb8", "./src/characters.js": "./src/characters.js?v=86619e10", "./src/coach.js": "./src/coach.js?v=d2a23bd0", "./src/cosmetics.js": "./src/cosmetics.js?v=abd1fa3e", "./src/cupsave.js": "./src/cupsave.js?v=1aeffdc2", "./src/custom.js": "./src/custom.js?v=76b52e8d", "./src/env.js": "./src/env.js?v=de0c051a", "./src/events.js": "./src/events.js?v=9181b74f", "./src/evint.js": "./src/evint.js?v=b1c86a32", "./src/ghost.js": "./src/ghost.js?v=107fd34e", "./src/ghostlink.js": "./src/ghostlink.js?v=7957bf0f", "./src/gumballui.js": "./src/gumballui.js?v=53c25e2f", "./src/helphint.js": "./src/helphint.js?v=ff760d33", "./src/hud.js": "./src/hud.js?v=324e6a10", "./src/input.js": "./src/input.js?v=07deb9c3", "./src/items.js": "./src/items.js?v=31d64c77", "./src/kart.js": "./src/kart.js?v=29ec60cf", "./src/karts.js": "./src/karts.js?v=fb81fb32", "./src/league.js": "./src/league.js?v=5d268b5b", "./src/ledger.js": "./src/ledger.js?v=2f09ea2f", "./src/main.js": "./src/main.js?v=ca8e65fb", "./src/mastery.js": "./src/mastery.js?v=eff00973", "./src/medals.js": "./src/medals.js?v=c18eeb44", "./src/missions.js": "./src/missions.js?v=d4a9ad92", "./src/music.js": "./src/music.js?v=8b46ec01", "./src/nametags.js": "./src/nametags.js?v=a9083166", "./src/net.js": "./src/net.js?v=16aac8fe", "./src/nextup.js": "./src/nextup.js?v=b88378c8", "./src/padnav.js": "./src/padnav.js?v=77f97ba9", "./src/particles.js": "./src/particles.js?v=3a9fc609", "./src/parts.js": "./src/parts.js?v=a74ec9ae", "./src/platform.js": "./src/platform.js?v=9b29beb2", "./src/post.js": "./src/post.js?v=275812a2", "./src/prizes.js": "./src/prizes.js?v=d0bd0c6d", "./src/profile.js": "./src/profile.js?v=9429a750", "./src/pwa.js": "./src/pwa.js?v=bed58c2f", "./src/race.js": "./src/race.js?v=7228eb2e", "./src/safeui.js": "./src/safeui.js?v=ce8fe585", "./src/settings.js": "./src/settings.js?v=1a0b4a17", "./src/showroom.js": "./src/showroom.js?v=9c1ffc89", "./src/skids.js": "./src/skids.js?v=d3412579", "./src/sync.js": "./src/sync.js?v=a94059e2", "./src/textures.js": "./src/textures.js?v=3788ad43", "./src/track.js": "./src/track.js?v=1205e3cc", "./src/tracks.js": "./src/tracks.js?v=0b41fa15", "./src/ui.js": "./src/ui.js?v=8498f975", "./src/util.js": "./src/util.js?v=a73dbefb", "./src/weather.js": "./src/weather.js?v=ee78c56b", "./src/weekly.js": "./src/weekly.js?v=2e44e8c7", "./src/wheel.js": "./src/wheel.js?v=3d232793", "./src/workshop.js": "./src/workshop.js?v=95b4c77f", "./src/world.js": "./src/world.js?v=eb3564ff", "./vendor/qrcode.mjs": "./vendor/qrcode.mjs?v=293e7e0e" } }</script>
+<script type="module" src="./src/main.js?v=ca8e65fb"></script>
 </body>
 </html>

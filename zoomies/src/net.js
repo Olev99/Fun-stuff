@@ -7,6 +7,7 @@
 import { cleanNick } from './nametags.js';
 import { cleanLook } from './cosmetics.js';
 import { cleanEvCfg } from './events.js';
+import { cleanRules, DEFAULT_RULES } from './custom.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const MAX_PLAYERS = 4;
@@ -50,7 +51,7 @@ function cleanPlayers(list) {
 const pick = (v, list, d) => (list.includes(v) ? v : d);
 export function cleanLobby(c) {
   if (!isObj(c) || typeof c.track !== 'string' || c.track.length > 32) return null;
-  return { track: c.track, reverse: !!c.reverse, speedClass: pick(c.speedClass, ['chill', 'zoom', 'turbo'], 'zoom'), difficulty: pick(c.difficulty, ['easy', 'normal', 'hard'], 'normal'), ai: !!c.ai };
+  return { track: c.track, reverse: !!c.reverse, speedClass: pick(c.speedClass, ['chill', 'zoom', 'turbo'], 'zoom'), difficulty: pick(c.difficulty, ['easy', 'normal', 'hard'], 'normal'), ai: !!c.ai, ...cleanRules(c) };
 }
 
 // The race setup a guest receives from the host.
@@ -59,6 +60,10 @@ export function validStart(cfg) {
   if (!cfg.humans.every((h) => isObj(h) && typeof h.id === 'string' && Number.isInteger(h.slot) && h.slot >= 0 && h.slot < cfg.grid.length)) return false;
   // Track events: an integer seed in range and a known mode; anything else turns them off.
   Object.assign(cfg, cleanEvCfg(cfg.evSeed, cfg.evMode));
+  // Custom rules: only allowed values reach the race (anything else falls back to the standard rule).
+  const ru = cleanRules({ laps: cfg.laps, items: cfg.items });
+  cfg.laps = ru.laps;
+  cfg.items = ru.items;
   return true;
 }
 
@@ -419,7 +424,7 @@ export class NetSession {
       error: (e) => { if (this.onError) this.onError(e); },
     };
     this.transport = params.get('net') === 'local' ? new LocalTransport(cb) : new PeerTransport(cb);
-    this.lobby = { track: 'sprout', reverse: false, speedClass: 'zoom', difficulty: 'normal', ai: true };
+    this.lobby = { track: 'sprout', reverse: false, speedClass: 'zoom', difficulty: 'normal', ai: true, ...DEFAULT_RULES };
     this.inRace = false;
     this.cid = clientId();
     this.seen = new Map(); // peer id -> last time we heard from them

@@ -123,6 +123,8 @@ export class Race {
     this.mods = opts.mods || null;
     this.dailyEv = opts.dailyEv || null;
     this.laps = opts.laps ?? 3;
+    this.itemSet = opts.itemSet || 'all'; // custom rules (custom.js): which items drop
+    this.xpScale = opts.xpScale ?? 1; // fewer laps than usual pay proportionally less XP
     this.speedClass = SPEED_CLASSES[opts.speedClass] || SPEED_CLASSES.zoom;
     this.diff = DIFFICULTY[opts.difficulty] || DIFFICULTY.normal;
     this.quality = app.quality;

@@ -77,7 +77,7 @@ A tilt-to-steer kart racer that runs in the browser on your iPhone. No App Store
   - Weekly Cup: one special Grand Prix a week, with a twist.
   - Grand Prix: 9 cups of 4 races with points. A cup pays XP only (150 for the podium, 50 otherwise), no coins.
   - **Resume cup:** a Grand Prix, Weekly Cup or Career cup (the Golden Wheel too) is saved after each race. If the game is closed, reloaded or loses its screen mid-cup, the title screen shows **Resume cup** with the next race; it carries on with the same racers and points. A saved cup lasts a day (a Weekly Cup only within its week); Quit, finishing the cup or starting another one drops it.
-  - Quick Race.
+  - Quick Race, with optional **Custom rules** (the **Rules** button on the track screen): laps 1-5 (or the track's own), items All / No attacks / Boosts only, and track events Settings / Off / Normal / Wild, plus the Reverse switch. The choices are remembered. Custom-rule races pay XP only like all quick play, and fewer laps than the track's own pay proportionally less. Time Trial, medals, Driving School, the Daily and the Weekly Cup never use them.
   - Time Trial (always at Zoom speed, so records, medals and ghosts stay comparable), with saved records, a ghost, medals on every track and "Challenge a friend" links.
   - Balloon Battle (see below).
   - Multiplayer.
@@ -219,7 +219,7 @@ Spending the same coins or capsules on two devices before they sync cannot be un
 1. Everyone opens the game (same link), taps **Multiplayer** and types a name. The name floats over your kart on your friends' screens.
 2. One player taps **Host a race** and gets a 4-letter room code.
 3. Friends type the code and tap **Join** (or press Enter). The host can tap **Copy invite link**: opening that link fills in the room code, and the friend still taps Join. Up to 4 phones can play, and each player picks a racer.
-4. The host picks the track, speed and computer racers (Off, Easy, Normal or Hard), then taps **Start race**. The track picker also runs through the five battle arenas (marked 🎈): pick one and it's a Balloon Battle for up to 4 friends plus computer racers.
+4. The host picks the track (a drop-down list: a wheel on iPhone), speed, computer racers (Off, Easy, Normal or Hard) and the same custom rules as Quick Race (laps, items, track events, Reverse), then taps **Start race**. The host sends the rules with the start message and each phone checks them against the allowed values before using them; guests see them in their lobby. The track picker also runs through the five battle arenas (marked 🎈): pick one and it's a Balloon Battle for up to 4 friends plus computer racers.
 5. After the race, the host taps **Race again** to take everyone back to the lobby with the same settings for the next one.
 
 How it works:
@@ -290,6 +290,7 @@ zoomies/
   src/ledger.js       the save ledger: per-device counters, merging, safe storage writes
   src/backup.js       backup codes: build, read (hostile input) and restore
   src/pwa.js          persistent storage, service worker registration, title-screen notes
+  src/custom.js       custom rules for Quick Race and the lobby: laps, item set, events (checked values, roll-table filter)
   src/padnav.js       menu navigation with a controller d-pad, stick or arrow keys
   src/safeui.js       the Backup and About screens
   sw.js               service worker: offline cache and safe updates (file list in precache.json, written by tools/stamp.mjs)

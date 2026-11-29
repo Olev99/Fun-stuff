@@ -37,6 +37,7 @@ import {
 } from './career.js';
 import { kitOf } from './workshop.js';
 import { moveFocus, nudge } from './padnav.js';
+import { cleanRules, lapsXp } from './custom.js';
 
 const POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
 
@@ -406,7 +407,12 @@ class App {
       this.startRace({ mode, trackId: arena, reverse: false, player, grid, speedClass: s.speedClass, playerLoadout: this.menuLoadout(true) });
     } else {
       this.gp = null;
-      this.startRace({ mode, trackId: s.track, reverse: s.reverse, player: this.menuChar(), speedClass: s.speedClass, playerLoadout: this.menuLoadout(mode !== 'tt') });
+      // Quick Race can bring custom rules (custom.js); Time Trial never does.
+      const ru = mode === 'quick' ? cleanRules(s.rules) : cleanRules(null);
+      this.startRace({
+        mode, trackId: s.track, reverse: s.reverse, player: this.menuChar(), speedClass: s.speedClass, playerLoadout: this.menuLoadout(mode !== 'tt'),
+        laps: ru.laps, itemSet: ru.items, evMode: ru.ev || undefined, xpScale: lapsXp(ru.laps, trackById(s.track).laps),
+      });
     }
   }
 
@@ -472,7 +478,7 @@ class App {
     const trackDef = cfg.evOnly && def0.events ? { ...def0, events: def0.events.filter((id) => cfg.evOnly.includes(id)) } : def0;
     this.race = new Race(this, {
       mode: cfg.mode, trackDef, reverse: cfg.reverse, player: cfg.player, grid, speedClass: cfg.mode === 'tt' && !cfg.careerEv ? 'zoom' : cfg.speedClass, // free Time Trial is always Zoom: fair records
-      difficulty: cfg.difficulty || this.settings.difficulty, laps: cfg.laps || trackById(cfg.trackId).laps || 3,
+      difficulty: cfg.difficulty || this.settings.difficulty, laps: cfg.laps || trackById(cfg.trackId).laps || 3, itemSet: cfg.itemSet, xpScale: cfg.xpScale,
       loadouts, playerLoadout: cfg.playerLoadout, careerEv: cfg.careerEv || null, mods: cfg.mods || null, dailyEv: cfg.dailyEv || null,
       look: lookOf(this.career), ghost: cfg.ghost || null, evMode, evSeed,
     });
@@ -725,7 +731,7 @@ class App {
   profileAward(race, me, extra = {}) {
     const sum = awardRace(this.career, {
       ...this.evSummary(race, me),
-      mode: race.mode, place: me ? me.place : 0, gems: (race.player && race.player.gemsGot) || 0,
+      mode: race.mode, place: me ? me.place : 0, gems: (race.player && race.player.gemsGot) || 0, xpScale: race.xpScale,
       style: race.stylePts || 0, styleCounts: race.styleCounts, trackId: race.trackDef.id, online: race.mode === 'mp',
       racer: race.player && race.player.ch.id, body: race.player && race.player.bodyDef && race.player.bodyDef.id,
       bike: !!(race.player && race.player.bodyDef && race.player.bodyDef.kind === 'bike'), battle: !!race.battle, pops: race.battle ? (me && me.hits) || 0 : 0, ...extra,
@@ -1308,8 +1314,9 @@ class App {
     const slots = [];
     for (const h of hs) { slots.push({ id: h.id, slot: grid.length, nick: h.nick, look: h.look }); grid.push(h.char); }
     // Track events: the host's setting and one seed; every phone computes the same schedule from them.
-    const evMode = EV_MODES.includes(this.settings.trackEvents) ? this.settings.trackEvents : 'normal';
-    const cfg = { trackId: L.track, reverse: arena ? false : L.reverse, speedClass: L.speedClass, difficulty: L.difficulty, grid, humans: slots, evMode, evSeed: Math.floor(Math.random() * EV_SEED_MAX) };
+    const ru = cleanRules(L);
+    const evMode = EV_MODES.includes(ru.ev) ? ru.ev : EV_MODES.includes(this.settings.trackEvents) ? this.settings.trackEvents : 'normal';
+    const cfg = { trackId: L.track, reverse: arena ? false : L.reverse, speedClass: L.speedClass, difficulty: L.difficulty, grid, humans: slots, evMode, evSeed: Math.floor(Math.random() * EV_SEED_MAX), laps: arena ? 0 : ru.laps, items: arena ? 'all' : ru.items };
     ses.inRace = true;
     ses.send({ t: 'start', cfg });
     this.startNetRace(cfg);
@@ -1340,7 +1347,7 @@ class App {
     this.race = new Race(this, {
       mode: 'mp', trackDef: def, reverse: cfg.reverse, grid: cfg.grid, speedClass: cfg.speedClass, difficulty: cfg.difficulty,
       playerLoadout: this.menuLoadout(true), // your own kart only: each phone simulates its own
-      laps: def.laps || 3, net: ses, playerSlot: mine.slot, humans: ses.isHost ? cfg.humans.filter((h) => h.id !== 'host') : [],
+      laps: cfg.laps || def.laps || 3, itemSet: cfg.items, xpScale: lapsXp(cfg.laps, def.laps), net: ses, playerSlot: mine.slot, humans: ses.isHost ? cfg.humans.filter((h) => h.id !== 'host') : [],
       humanSlots: cfg.humans.map((h) => h.slot),
       nicks: Object.fromEntries(cfg.humans.map((h) => [h.slot, cleanNick(h.nick)])),
       looks: Object.fromEntries(cfg.humans.map((h) => [h.slot, cleanLook(h.look)])),

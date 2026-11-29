@@ -157,6 +157,37 @@ const { pickNext } = await src('padnav.js');
   check('attack warning: a replica with no velocity is tracked by its movement', r && r.id === 9, JSON.stringify(r));
 }
 
+// ---- custom rules (Quick Race and the online lobby) ----
+{
+  const R = await src('custom.js');
+  check('cleanRules keeps good values', canon(R.cleanRules({ laps: 4, items: 'boosts', ev: 'wild' })) === canon({ laps: 4, items: 'boosts', ev: 'wild' }));
+  for (const bad of [null, 5, 'x', [], { laps: 6 }, { laps: -1 }, { laps: 2.5 }, { laps: '3' }, { items: 'constructor' }, { items: '__proto__' }, { ev: 'chaos' }, { laps: 9, items: 7, ev: {} }]) {
+    const c = R.cleanRules(bad);
+    check(`cleanRules turns ${JSON.stringify(bad)} into allowed values`, [0, 1, 2, 3, 4, 5].includes(c.laps) && ['all', 'noattack', 'boosts'].includes(c.items) && ['', 'off', 'normal', 'wild'].includes(c.ev));
+  }
+  check('cleanRules: out-of-range laps fall back to the standard rule', R.cleanRules({ laps: 6 }).laps === 0 && R.cleanRules({ laps: 2.5 }).laps === 0 && R.cleanRules({ items: 'constructor' }).items === 'all');
+  check('isCustom', !R.isCustom(null) && !R.isCustom(R.DEFAULT_RULES) && R.isCustom({ laps: 1 }) && R.isCustom({ items: 'noattack' }) && R.isCustom({ ev: 'off' }));
+  const IT = await src('items.js');
+  const table = IT.rollTable(4, 8);
+  const boosts = Object.keys(R.filterTable(table, 'boosts')), noatk = Object.keys(R.filterTable(table, 'noattack'));
+  check('boosts-only table has boosts and nothing that hurts', boosts.length >= 4 && boosts.every((k) => ['chili', 'chili3', 'rainbow', 'rocket', 'warp', 'magnet', 'pogo', 'gems'].includes(k)), boosts.join());
+  check('no-attacks table keeps defence and boosts, drops every attack', noatk.includes('bubble') && noatk.includes('chili') && !['honey', 'oil', 'ball', 'bee', 'storm', 'boomerang', 'bomb', 'horn', 'firework', 'twister', 'freeze', 'drum', 'mirror'].some((k) => noatk.includes(k)), noatk.join());
+  for (const place of [1, 4, 8]) {
+    const t = IT.rollTable(place, 8);
+    check(`filtered tables never end up empty (place ${place})`, Object.keys(R.filterTable(t, 'boosts')).length > 0 && Object.keys(R.filterTable(t, 'noattack')).length > 0);
+  }
+  check('all items leaves the table alone', R.filterTable(table, 'all') === table && R.filterTable(table, undefined) === table);
+  check('lapsXp: fewer laps pay in proportion, more never pay extra', R.lapsXp(1, 3) === 1 / 3 && R.lapsXp(3, 3) === 1 && R.lapsXp(5, 3) === 1 && R.lapsXp(0, 3) === 1);
+  const cl = N.cleanLobby({ track: 'sprout', laps: 99, items: 'evil', ev: 'wild', reverse: true });
+  check('cleanLobby validates the rules a guest receives', cl && cl.laps === 0 && cl.items === 'all' && cl.ev === 'wild' && cl.reverse === true, canon(cl));
+  const sv = Object.assign(good(), { laps: 3, items: 'noattack' });
+  check('validStart keeps allowed rules', N.validStart(sv) && sv.laps === 3 && sv.items === 'noattack');
+  const sv2 = Object.assign(good(), { laps: 12, items: { x: 1 } });
+  check('validStart replaces bad rules with the standard ones', N.validStart(sv2) && sv2.laps === 0 && sv2.items === 'all');
+  const sv3 = good();
+  check('validStart adds the standard rules when the host sent none', N.validStart(sv3) && sv3.laps === 0 && sv3.items === 'all');
+}
+
 console.log(`node tier: ${checks} checks in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 console.log('errors', fails);
 process.exit(fails ? 1 : 0);

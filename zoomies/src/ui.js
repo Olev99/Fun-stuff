@@ -19,11 +19,25 @@ import { profileTitle, rankInfo, MAX_RANK, LEAGUE_MAX_STARS } from './league.js'
 import { masteryOf, titleFor, STAR_COLORS, RACER_IDS, BODY_IDS } from './mastery.js';
 import { levelOf, ACHIEVEMENTS, dailyFor, dailyGoalText, dailyDoneToday, dailyStreak, dailyReward, dailyTrackName } from './profile.js';
 import { ITEMS } from './items.js';
+import { LAPS, ITEM_SETS, EV_RULES, cleanRules, isCustom, rulesText } from './custom.js';
 import { loadCup } from './cupsave.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const STAT_NAMES = [['speed', 'Speed'], ['accel', 'Accel'], ['handling', 'Handling'], ['weight', 'Weight']];
+
+const EV_LABEL = { '': 'Settings', off: 'Off', normal: 'Normal', wild: 'Wild' };
+// The three custom-rule choices as seg buttons: attr names the data attribute ('data-v' on the Quick Race panel, 'data-lb' in the lobby).
+const ruleSegs = (r, attr) => ({
+  laps: LAPS.map((n) => `<button ${attr}="laps-${n}" class="${r.laps === n ? 'on' : ''}">${n ? n : 'Track'}</button>`).join(''),
+  items: Object.keys(ITEM_SETS).map((k) => `<button ${attr}="items-${k}" title="${ITEM_SETS[k]}" class="${r.items === k ? 'on' : ''}">${{ all: 'All', noattack: 'No attacks', boosts: 'Boosts' }[k]}</button>`).join(''),
+  ev: EV_RULES.map((k) => `<button ${attr}="ev-${k}" class="${r.ev === k ? 'on' : ''}">${EV_LABEL[k]}</button>`).join(''),
+});
+// "laps-3" -> { laps: 3 }, "items-boosts" -> { items: 'boosts' }, "ev-wild" -> { ev: 'wild' } (null if it is none of these).
+const ruleFrom = (v) => {
+  const m = /^(laps|items|ev)-(.*)$/.exec(v || '');
+  return m ? { [m[1]]: m[1] === 'laps' ? +m[2] : m[2] } : null;
+};
 
 // The lobby's track list: a native picker (a wheel on iPhone), tracks first, then the battle arenas.
 const trackOptions = (cur) => {
@@ -500,12 +514,37 @@ export class UI {
       saveSettings(this.app.settings);
       this._syncClass();
     });
+    // Quick Race custom rules: a small panel above the track cards.
+    $('rules-btn').addEventListener('click', () => { this.app.audio.play('select'); this._rulesPanel(!$('rules-pop').hidden ? false : true); });
+    $('rules-pop').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-v]');
+      const patch = b && ruleFrom(b.dataset.v);
+      if (!patch) return;
+      this.app.audio.play('select');
+      this.app.settings.rules = cleanRules({ ...this.app.settings.rules, ...patch });
+      saveSettings(this.app.settings);
+      this._rulesPanel(true);
+      this._renderTrackCards();
+    });
     $('reverse').addEventListener('change', (e) => {
       this.app.settings.reverse = e.target.checked;
       saveSettings(this.app.settings);
       this._renderTrackCards();
       this.app.previewTrack(this.app.settings.track, this.app.settings.reverse);
     });
+  }
+
+  // Show or hide the Quick Race rules panel and keep the button's label honest.
+  _rulesPanel(open) {
+    const r = cleanRules(this.app.settings.rules);
+    const seg = ruleSegs(r, 'data-v');
+    $('rule-laps').innerHTML = seg.laps;
+    $('rule-items').innerHTML = seg.items;
+    $('rule-ev').innerHTML = seg.ev;
+    $('rules-pop').hidden = !open;
+    $('rules-btn').setAttribute('aria-expanded', String(!!open));
+    $('rules-btn').textContent = isCustom(r) ? 'Rules ✱' : 'Rules';
+    $('rules-btn').title = rulesText(r);
   }
 
   _syncClass() {
@@ -598,6 +637,8 @@ export class UI {
     const battle = this.mode === 'battle';
     $('track-title').textContent = gp ? 'Pick a cup' : battle ? 'Pick an arena' : 'Pick a track';
     $('reverse-wrap').hidden = gp || battle;
+    $('rules-btn').hidden = this.mode !== 'quick';
+    this._rulesPanel(false);
     $('class-seg').hidden = this.mode === 'tt';
     $('diff-seg').hidden = this.mode === 'tt';
     $('reverse').checked = !!this.app.settings.reverse;
@@ -620,7 +661,8 @@ export class UI {
     const defs = evDefs(ids);
     if (!defs.length) return '';
     if (this.mode === 'tt') return '<span class="tb evc">⛈ No events in Time Trial: records stay fair</span>';
-    return `<span class="tb evc${this.app.settings.trackEvents === 'wild' ? ' wild' : ''}">${esc(evChip(ids, this.app.settings.trackEvents || 'normal'))}</span>`;
+    const mode = (this.mode === 'quick' && cleanRules(this.app.settings.rules).ev) || this.app.settings.trackEvents || 'normal';
+    return `<span class="tb evc${mode === 'wild' ? ' wild' : ''}">${esc(evChip(ids, mode))}</span>`;
   }
 
   _renderTrackCards() {
@@ -970,17 +1012,20 @@ export class UI {
     // The host's picker runs through the tracks, then the battle arenas.
     const cls = { chill: 'Chill', zoom: 'Zoom', turbo: 'Turbo' }[cfg.speedClass];
     const dif = { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[cfg.difficulty];
+    const rs = ruleSegs(cleanRules(cfg), 'data-lb');
     if (ses.isHost) {
       $('lobby-status').textContent = `${ses.players.length} of 4 players`;
       $('lobby-settings').innerHTML = `
         <div class="row"><span class="lbl">Track</span><select data-lb="track" aria-label="Track">${trackOptions(cfg.track)}</select></div>
         <div class="row"><span class="lbl">Speed</span><div class="seg">${['chill', 'zoom', 'turbo'].map((c) => `<button data-lb="cls-${c}" class="${cfg.speedClass === c ? 'on' : ''}">${c[0].toUpperCase() + c.slice(1)}</button>`).join('')}</div></div>
         <div class="row"><span class="lbl">Computer racers</span><div class="seg">${['off', 'easy', 'normal', 'hard'].map((d) => `<button data-lb="ai-${d}" class="${(d === 'off' ? !cfg.ai : cfg.ai && cfg.difficulty === d) ? 'on' : ''}">${d[0].toUpperCase() + d.slice(1)}</button>`).join('')}</div></div>
+        ${def.arena ? '' : `<div class="row"><span class="lbl">Laps</span><div class="seg">${rs.laps}</div></div><div class="row"><span class="lbl">Items</span><div class="seg">${rs.items}</div></div>`}
+        <div class="row"><span class="lbl">Track events</span><div class="seg">${rs.ev}</div></div>
         ${def.arena ? '' : `<div class="row"><span class="lbl">Reverse</span><label class="toggle"><input type="checkbox" data-lb="reverse" ${cfg.reverse ? 'checked' : ''} aria-label="Reverse"></label></div>`}`;
       $('lobby-buttons').innerHTML = `<button class="btn ghost small" data-go="leave">Leave</button><button class="btn alt small" data-go="char">Change racer</button><button class="btn sky small" data-go="invite">Copy invite link</button><button class="btn hot" data-go="start" ${ses.players.length < 2 ? 'disabled style="opacity:.5"' : ''}>${def.arena ? 'Start battle' : 'Start race'}</button>`;
     } else {
       $('lobby-status').textContent = 'Connected';
-      $('lobby-settings').innerHTML = `<div class="lobby-summary">${def.arena ? `Balloon Battle: <b>${def.name}</b>` : `Track: <b>${def.name}${cfg.reverse ? ' (reverse)' : ''}</b>`}<br>Speed: <b>${cls}</b><br>Computer racers: <b>${cfg.ai ? dif : 'Off'}</b><br><br>The host picks the track and starts the race.</div>`;
+      $('lobby-settings').innerHTML = `<div class="lobby-summary">${def.arena ? `Balloon Battle: <b>${def.name}</b>` : `Track: <b>${def.name}${cfg.reverse ? ' (reverse)' : ''}</b>`}<br>Speed: <b>${cls}</b><br>Computer racers: <b>${cfg.ai ? dif : 'Off'}</b><br>Rules: <b>${rulesText(cfg)}</b><br><br>The host picks the track and starts the race.</div>`;
       $('lobby-buttons').innerHTML = `<button class="btn ghost small" data-go="leave">Leave</button><button class="btn alt small" data-go="char">Change racer</button>`;
     }
     if (!this._lobbyBound) {
@@ -990,6 +1035,8 @@ export class UI {
         if (!b || !app.session || !app.session.isHost || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
         app.audio.play('select');
         const v = b.dataset.lb;
+        const rule = ruleFrom(v);
+        if (rule) { app.session.setLobby(cleanRules({ ...app.session.lobby, ...rule })); return; }
         if (v.startsWith('cls-')) app.session.setLobby({ speedClass: v.slice(4) });
         else if (v === 'ai-off') app.session.setLobby({ ai: false });
         else if (v.startsWith('ai-')) app.session.setLobby({ ai: true, difficulty: v.slice(3) });
