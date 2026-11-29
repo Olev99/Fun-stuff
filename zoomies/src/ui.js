@@ -15,7 +15,8 @@ import { medalTimes, medalTier, medalCount, medalMax, MEDALS } from './medals.js
 import { TILT_HELP } from './input.js';
 import { isTouch } from './platform.js';
 import { weeklyFor, weeklyBest, weeklyStreak, weekNum, timeLeftText, WEEKLY_XP, WEEKLY_XP_BASE } from './weekly.js';
-import { profileTitle, rankInfo, MAX_RANK, LEAGUE_MAX_STARS } from './league.js';
+import { rankInfo, MAX_RANK, LEAGUE_MAX_STARS } from './league.js';
+import { titleInfo, encoreOpen, encoreOf, ENCORE_CUPS } from './encore.js';
 import { masteryOf, titleFor, STAR_COLORS, RACER_IDS, BODY_IDS } from './mastery.js';
 import { levelOf, ACHIEVEMENTS, dailyFor, dailyGoalText, dailyDoneToday, dailyStreak, dailyReward, dailyTrackName } from './profile.js';
 import { ITEMS } from './items.js';
@@ -229,7 +230,7 @@ export class UI {
     const c = this.app.career;
     const lv = levelOf(c.xp || 0);
     const streak = dailyStreak(c);
-    const ttl = profileTitle(c);
+    const ttl = (titleInfo(c) || {}).name;
     $('pchip').innerHTML = `<b>Lv ${lv.level}</b>${ttl ? `<em class="ptitle">${ttl}</em>` : ''}<i class="pbar"><i style="width:${Math.round((lv.into / lv.need) * 100)}%"></i></i><span>🪙 ${c.coins.toLocaleString('en-US')}</span>${streak ? `<span>🔥 ${streak}</span>` : ''}`;
     const d = dailyFor();
     const done = dailyDoneToday(c);
@@ -318,7 +319,7 @@ export class UI {
     const nAch = Object.keys(c.ach || {}).length;
     $('prof-count').textContent = `${nAch} of ${ACHIEVEMENTS.length} trophies`;
     $('prof-top').innerHTML = `<div class="lvbadge"><small>Level</small>${lv.level}</div>
-      <div class="lvinfo">${profileTitle(c) ? `<div class="ptitle big">🏛️ ${profileTitle(c)}</div>` : ''}<div class="xpbar"><i style="width:${Math.round((lv.into / lv.need) * 100)}%"></i></div><small>${lv.into} / ${lv.need} XP to level ${lv.level + 1}</small>
+      <div class="lvinfo">${titleInfo(c) ? `<div class="ptitle big">${titleInfo(c).icon} ${titleInfo(c).name}</div>` : ''}<div class="xpbar"><i style="width:${Math.round((lv.into / lv.need) * 100)}%"></i></div><small>${lv.into} / ${lv.need} XP to level ${lv.level + 1}</small>
       <div class="pstats"><span>🪙 ${c.coins.toLocaleString('en-US')}</span><span>🏁 ${n('races')} races</span><span>🥇 ${n('wins')} wins</span><span>🔥 best streak ${(c.daily && c.daily.best) || 0}</span><span>🎖️ ${medalCount(app.records)}/${medalMax()} medals</span></div></div>`;
     $('prof-extra').innerHTML = this.profileExtra(c);
     $('ach-grid').innerHTML = ACHIEVEMENTS.map((a) => {
@@ -348,7 +349,9 @@ export class UI {
       + (rr || rb ? `<div class="mast-grid">${rr}${rb}</div>` : '<div class="wbadges"><small>Race with a racer or ride to start its mastery. Mastery never changes your stats.</small></div>');
     const ri = rankInfo(c);
     const league = c.champion ? `<div class="prof-sec"><b>Legends League</b><span>Legend Rank ${ri.rank} of ${MAX_RANK} · ★ ${ri.stars}/${LEAGUE_MAX_STARS}${ri.rank >= MAX_RANK ? ' · 🏆 Legend trophy' : ''}</span></div>` : '';
-    return league + weekly + mastery;
+    const en = encoreOf(c);
+    const encore = encoreOpen(c) ? `<div class="prof-sec"><b>Encore</b><span>${en.rc.length} of ${ENCORE_CUPS.length} reverse cups${en.gb ? ` · Gauntlet best ${Math.floor(en.gb / 60)}:${String(Math.floor(en.gb % 60)).padStart(2, '0')}` : ''}</span></div>` : '';
+    return league + encore + weekly + mastery;
   }
 
   // Mastery gained in a race: the racer and ride, level-ups with new titles, a capsule.
@@ -738,7 +741,7 @@ export class UI {
       this._thumb(cv, [def], rev);
       b.appendChild(cv);
       const rec = app.records[def.id + (rev ? '-r' : '')];
-      const tier = !rev && rec ? medalTier(def.id, rec.tt) : 0, mt = rev ? null : medalTimes(def.id);
+      const mt = medalTimes(def.id, rev), tier = rec && mt ? medalTier(def.id, rec.tt, rev) : 0; // reverse laps have their own medal times
       const nSc = (def.shortcuts || []).length;
       const nFound = ((app.records.found || {})[def.id] || []).length;
       const tx = document.createElement('div');

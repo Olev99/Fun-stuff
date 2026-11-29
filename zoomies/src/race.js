@@ -188,7 +188,10 @@ export class Race {
       this.ghostRec = new GhostRecorder();
       // A party turn (party.js) races the earlier players' runs, each in its player's colour, and keeps no records.
       this.party = opts.party || null;
-      const g = this.party ? null : opts.ghost || loadGhost(this.ghostKey); // a challenge link brings its own
+      this.unsaved = !!(opts.party || opts.unsaved); // party turns and Gauntlet legs keep no ghost and race none of your own
+      // The Zoomie Gauntlet (encore.js): wall hits and drone rescues add seconds; the budget of them is one life.
+      this.gauntlet = opts.gauntlet ? { ...opts.gauntlet, walls: 0, falls: 0 } : null;
+      const g = this.unsaved ? null : opts.ghost || loadGhost(this.ghostKey); // a challenge link brings its own
       if (g) this.ghost = new GhostPlayer(this.scene, g);
       this.partyGhosts = this.party ? this.party.ghosts.map((p) => new GhostPlayer(this.scene, p.ghost, p.color)) : [];
       if (this.party && this.party.ghosts.length) { // the quickest earlier run also drives the HUD splits
@@ -596,6 +599,7 @@ export class Race {
           break;
         case 'wall':
           if (k.isPlayer) this.lapWalls++;
+          if (k.isPlayer) this._gauntletHit('wall');
           if (k.isPlayer && this.evs && this.evs.cur && this.evs.cur.began) this.evWalls[this.evs.cur.id] = (this.evWalls[this.evs.cur.id] || 0) + 1;
           if (k.isPlayer) { a.play('wall', data); this.shake = Math.max(this.shake, Math.min(0.4, data * 0.02)); }
           this.fx.burst(k.pos.x + Math.sin(k.yaw) * 1.2, k.pos.y + 0.5, k.pos.z + Math.cos(k.yaw) * 1.2, ['#ffd23f', '#ffffff'], 6, 7, 0.3, 0.3, 14);
@@ -616,7 +620,7 @@ export class Race {
           }
           break;
         case 'fall':
-          if (k.isPlayer) { hud.toast('Oops! Back on track'); a.play('fall'); this.flash = Math.max(this.flash, 0.3); }
+          if (k.isPlayer) { hud.toast('Oops! Back on track'); a.play('fall'); this.flash = Math.max(this.flash, 0.3); this._gauntletHit('fall'); }
           break;
       }
     }
@@ -714,6 +718,22 @@ export class Race {
     c.steer += (want - c.steer) * w;
   }
 
+  // Gauntlet penalty for a wall hit or a drone rescue (not after the line). Spending the whole budget ends the run.
+  _gauntletHit(kind) {
+    const g = this.gauntlet;
+    if (!g || this.state !== 'race' || (this.player && this.player.finished) || this.results) return;
+    g[kind === 'wall' ? 'walls' : 'falls']++;
+    const used = g.carry + g.walls * g.penalty.wall + g.falls * g.penalty.fall;
+    this.app.hud.toast(`+${g.penalty[kind === 'wall' ? 'wall' : 'fall']} s · ${Math.min(used, g.budget).toFixed(0)} of ${g.budget} s penalty used`);
+    if (used >= g.budget) {
+      this.gauntletOut = true;
+      this.setState('finished');
+      this.app.input.resetButtons();
+      this.app.applyControls();
+      this._finishResults();
+    }
+  }
+
   // Time trial: how far ahead of or behind your ghost you are at each lap.
   _ghostSplit(k) {
     const sp = this.ghost && this.ghost.g.splits;
@@ -747,7 +767,7 @@ export class Race {
         ? [...k.legTimes.map((t) => +t.toFixed(3)), +k.finishTime.toFixed(3)]
         : k.lapTimes.map((t) => +(acc += t).toFixed(3));
       if (this.party) this.partyRun = this.ghostRec.make(k.finishTime, splits, k);
-      else this.newGhost = this.ghostRec.save(this.ghostKey, k.finishTime, splits, k);
+      else if (!this.unsaved) this.newGhost = this.ghostRec.save(this.ghostKey, k.finishTime, splits, k);
     }
     this.setState('finished');
     k.ai = new AIDriver(k, this, 0.9, DIFFICULTY.normal);

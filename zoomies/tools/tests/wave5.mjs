@@ -41,7 +41,9 @@ const drive = (p, skill) => p.evaluate(async (skill) => {
   return r.player.finishTime;
 }, skill);
 
-for (const touch of process.env.W5 === 'phone' ? [true] : [true, false]) {
+const only = process.env.W5ONLY || ''; // run one section: party, friends, encore, seasons
+const run = (n) => !only || only === n;
+if (run('party')) for (const touch of [true, false]) {
   const tag = touch ? 'phone' : 'desk';
 
   // ---------------- 1. Party ----------------
@@ -110,7 +112,7 @@ for (const touch of process.env.W5 === 'phone' ? [true] : [true, false]) {
 }
 
 // ---------------- 2. Friends board ----------------
-{
+if (run('friends')) {
   // Mia drives a lap and makes a link (a throwaway page; the same link is opened at both sizes below).
   const a = await open(true, null, () => { try { const s = JSON.parse(localStorage.getItem('zoomies.settings.v1')); s.name = 'Mia'; localStorage.setItem('zoomies.settings.v1', JSON.stringify(s)); } catch (e) {} });
   await a.evaluate(() => { const g = window.zoomies; g.settings.name = 'Mia'; g.startRace({ mode: 'tt', trackId: 'sprout', player: 'mochi', speedClass: 'zoom' }); });
@@ -170,6 +172,125 @@ for (const touch of process.env.W5 === 'phone' ? [true] : [true, false]) {
   await j.waitForTimeout(800);
   check('friends: a junk link is refused with a toast and not stored', (await j.evaluate(() => window.zoomies.friends.list.length)) === 0 && (await screen(j)) === 'title');
   await j.context().close();
+}
+
+// ---------------- 3. Encore: reverse medals, Reverse Cups, the Gauntlet ----------------
+if (run('encore')) {
+  const leagueDone = async (p) => p.evaluate(async () => {
+    const a = window.zoomies;
+    const { LEAGUE } = await import('./src/league.js');
+    const { saveCareer, CHAPTERS } = await import('./src/career.js');
+    a.career.champion = true;
+    for (const ch of [...CHAPTERS, ...LEAGUE]) { a.career.seen[`${ch.id}-intro`] = true; a.career.seen[`${ch.id}-prologue`] = true; } // no story scenes in the way
+    for (const s of LEAGUE) for (const e of s.events) if (e.boss) a.career.done[e.id] = true;
+    saveCareer(a.career);
+    a.settings.difficulty = 'easy';
+  });
+  const trophyCoins = (p) => p.evaluate(async () => { const { ACHIEVEMENTS } = await import('./src/profile.js'); const c = window.zoomies.career; return ACHIEVEMENTS.filter((x) => c.ach[x.id]).reduce((n, x) => n + x.reward, 0); });
+  const text = (p, sel) => p.evaluate((s) => document.querySelector(s).textContent, sel);
+
+  for (const touch of [true, false]) {
+    const tag = touch ? 'phone' : 'desk';
+    const p = await open(touch);
+    // locked until the League is cleared
+    await p.evaluate(() => window.zoomies.openCareer());
+    check(`${tag}: encore: no Encore card before the League is cleared`, await p.evaluate(() => document.getElementById('chap-encore').hidden));
+    await leagueDone(p);
+    await p.evaluate(() => window.zoomies.openCareer());
+    await p.waitForTimeout(300);
+    check(`${tag}: encore: the card shows once the League is cleared`, !(await p.evaluate(() => document.getElementById('chap-encore').hidden)));
+    await shot(p, 'encore-career', tag);
+    await click(p, '#chap-encore');
+    check(`${tag}: encore: the card opens the Encore hub`, (await screen(p)) === 'results' && (await text(p, '#res-title')) === 'Encore');
+    await shot(p, 'encore-hub', tag);
+    await click(p, '#res-buttons [data-go="enc:rcups"]');
+    check(`${tag}: encore: five reverse cups are listed`, (await p.evaluate(() => document.querySelectorAll('#res-body .enc-cup').length)) === 5);
+    await shot(p, 'encore-cups', tag);
+    await click(p, '#res-buttons [data-go="enc:hub"]');
+    await click(p, '#res-buttons [data-go="enc:gaunt"]');
+    check(`${tag}: encore: the Gauntlet page shows the rules and par`, /penalty/.test(await text(p, '#res-body')) && /Par/.test(await text(p, '#res-body')));
+    await shot(p, 'encore-gauntlet', tag);
+    if (!touch) { await p.context().close(); continue; }
+
+    // ---- a reverse cup, all four races ----
+    const before = { coins: await p.evaluate(() => window.zoomies.career.coins), troph: await trophyCoins(p), xp: await p.evaluate(() => window.zoomies.career.xp) };
+    await click(p, '#res-buttons [data-go="enc:hub"]');
+    await click(p, '#res-buttons [data-go="enc:rcups"]');
+    await click(p, '#res-body [data-go="enc:cup:sprout-cup"]');
+    for (let i = 0; i < 4; i++) {
+      const info = await p.evaluate(() => { const a = window.zoomies; return { rev: a.race.track.reverse, enc: a.gp && a.gp.encore, id: a.race.trackDef.id }; });
+      check(`${tag}: encore: cup race ${i + 1} is ${info.id} reversed`, info.rev === true && info.enc === 'sprout-cup', JSON.stringify(info));
+      await drive(p, 1);
+      await p.waitForTimeout(200);
+      await click(p, i < 3 ? '#res-buttons [data-go="next"]' : '#res-buttons [data-go="final"]');
+    }
+    await p.evaluate(() => { const r = window.zoomies.race; if (r && r.state === 'podium') r.endPodium(); });
+    await p.waitForFunction(() => /Final standings/.test(document.getElementById('res-title').textContent), null, { timeout: 60000 });
+    const fin = await text(p, '#res-body');
+    check(`${tag}: encore: the reverse cup is cleared on the podium`, /Reverse cup cleared/.test(fin) && (await p.evaluate(() => window.zoomies.career.encore.rc.includes('sprout-cup'))), fin.slice(0, 160));
+    await shot(p, 'encore-cup-final', tag);
+    const after = { coins: await p.evaluate(() => window.zoomies.career.coins), troph: await trophyCoins(p), xp: await p.evaluate(() => window.zoomies.career.xp) };
+    check(`${tag}: encore: XP, no coins but trophy rewards`, after.xp > before.xp && after.coins - before.coins === after.troph - before.troph, JSON.stringify([before, after]));
+    check(`${tag}: encore: no saved cup to resume`, await p.evaluate(() => !localStorage.getItem('zoomies-cup-v1')));
+    check(`${tag}: encore: Play again restarts the reverse cup`, await (async () => { await click(p, '#res-buttons [data-go="again"]'); return p.evaluate(() => window.zoomies.gp && window.zoomies.gp.encore === 'sprout-cup' && window.zoomies.gp.index === 0); })());
+
+    // ---- the Gauntlet: a penalty run-out, then a full run ----
+    await p.evaluate(() => window.zoomies.encoreUI.open('career'));
+    await click(p, '#res-buttons [data-go="enc:gaunt"]');
+    await click(p, '#res-buttons [data-go="enc:gstart"]');
+    let g = await p.evaluate(() => { const r = window.zoomies.race; return { mode: r.mode, g: !!r.gauntlet, laps: r.laps, unsaved: r.unsaved, id: r.trackDef.id }; });
+    check(`${tag}: encore: the Gauntlet starts a one-lap unsaved Time Trial on the first track`, g.mode === 'tt' && g.g && g.laps === 1 && g.unsaved, JSON.stringify(g));
+    await p.evaluate(() => { const a = window.zoomies; a.paused = true; for (let s = 0; s < 60 * 8; s++) a.race.update(1 / 60); const r = a.race; r._gauntletHit('wall'); r._gauntletHit('fall'); });
+    check(`${tag}: encore: a wall hit and a rescue are counted`, await p.evaluate(() => { const g = window.zoomies.race.gauntlet; return g.walls === 1 && g.falls === 1; }));
+    await p.evaluate(() => { const r = window.zoomies.race; for (let i = 0; i < 60; i++) r._gauntletHit('wall'); });
+    await p.waitForTimeout(300);
+    check(`${tag}: encore: spending the penalty budget ends the run`, /Out of penalty time/.test(await text(p, '#res-title')), await text(p, '#res-title'));
+    await shot(p, 'encore-out', tag);
+    check(`${tag}: encore: an out run saves no Gauntlet time`, await p.evaluate(() => window.zoomies.career.encore.gb === 0));
+
+    await click(p, '#res-buttons [data-go="enc:gstart"]');
+    let legs = 0;
+    for (let i = 0; i < 20; i++) {
+      await p.evaluate(() => { const r = window.zoomies.race; r._gauntletHit = () => {}; if (r.gauntlet.leg === 3) r.gauntlet.walls = 3; }); // the driver's own bumps do not count; one leg keeps 3 wall hits
+      await drive(p, 1);
+      await p.waitForTimeout(150);
+      const t = await text(p, '#res-title');
+      if (i < 19) {
+        if (i === 0) await shot(p, 'encore-leg', tag);
+        check(`${tag}: encore: after leg ${i + 1} the next track is offered`, /done/.test(t) && !!(await p.$('#res-buttons [data-go="enc:gnext"]')), t);
+        await click(p, '#res-buttons [data-go="enc:gnext"]');
+        legs++;
+      }
+    }
+    check(`${tag}: encore: the 20th track ends the run`, /Gauntlet finished/.test(await text(p, '#res-title')), await text(p, '#res-title'));
+    await shot(p, 'encore-done', tag);
+    const enc = await p.evaluate(() => ({ e: window.zoomies.career.encore, hat: window.zoomies.career.cos.includes('en_gauntlet'), body: document.getElementById('res-body').textContent }));
+    check(`${tag}: encore: the best time is saved and a clean run earns the hat`, enc.e.gb > 0 && enc.hat && /Gauntlet Champion|Gauntlet Runner/.test(enc.body), JSON.stringify(enc.e) + enc.body.slice(0, 200));
+    check(`${tag}: encore: the 3 wall hits on one leg were added to the total`, /\+3 s/.test(enc.body), enc.body.slice(0, 300));
+    const ti = await p.evaluate(async () => { const E = await import('./src/encore.js'); return { t: E.titleInfo(window.zoomies.career), par: E.GAUNTLET_PAR }; });
+    check(`${tag}: encore: the profile title shows`, ti.t && /Gauntlet|Rewinder/.test(ti.t.name), JSON.stringify(ti));
+    // a reload keeps it
+    await p.reload({ waitUntil: 'domcontentloaded' });
+    await p.waitForFunction(() => window.zoomies && window.zoomies.race, null, { timeout: 90000 });
+    check(`${tag}: encore: it survives a reload`, await p.evaluate(() => { const c = window.zoomies.career; return c.encore.gb > 0 && c.cos.includes('en_gauntlet') && c.encore.rc.includes('sprout-cup'); }));
+    await p.context().close();
+  }
+
+  // ---- reverse medals in a Time Trial ----
+  const p = await open(true);
+  await p.evaluate(() => { const a = window.zoomies; a.startRace({ mode: 'tt', trackId: 'sprout', reverse: true, player: 'mochi', speedClass: 'zoom' }); });
+  await drive(p, 1);
+  await p.waitForTimeout(200);
+  const rt = await text(p, '#res-body');
+  check('reverse medals: the Time Trial result shows a reverse medal line', /Reverse:/.test(rt), rt.slice(0, 200));
+  const rec = await p.evaluate(() => window.zoomies.records);
+  check('reverse medals: only the reverse record changes', rec['sprout-r'] && rec['sprout-r'].tt > 0 && !(rec.sprout && rec.sprout.tt));
+  check('reverse medals: the forward medal count is untouched', await p.evaluate(async () => { const M = await import('./src/medals.js'); return M.medalCount(window.zoomies.records) === 0 && M.medalCountRev(window.zoomies.records) > 0; }));
+  await p.evaluate(() => { const a = window.zoomies; a.ui.mode = 'tt'; a.settings.reverse = true; a.ui.trackSelect(); });
+  await p.waitForTimeout(500);
+  check('reverse medals: the track card shows the four reverse targets', /🥇/.test(await p.evaluate(() => document.querySelector('#track-row .tcard.sel .medals, #track-row .medals').textContent)));
+  await shot(p, 'reverse-medals', 'phone');
+  await p.context().close();
 }
 
 await b.close();

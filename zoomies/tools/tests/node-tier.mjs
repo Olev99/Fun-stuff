@@ -274,6 +274,88 @@ const { pickNext } = await src('padnav.js');
   localStorage.removeItem('zoomies.friends.v1');
 }
 
+// ---- Encore: reverse medals, Gauntlet scoring, titles, save merge ----
+{
+  const EN = await src('encore.js');
+  const M = await src('medals.js');
+  const S = await src('sync.js');
+  const LG = await src('league.js');
+  const CO = await src('cosmetics.js');
+  // reverse medal targets
+  const forward = new Set(TRACKS.filter((t) => t.size !== 'Epic').map((t) => t.id));
+  check('reverse medals: a target table for every reversible track and nothing else', Object.keys(M.REF_REV).length === forward.size && Object.keys(M.REF_REV).every((id) => forward.has(id)));
+  check('reverse medals: the Epic adventures have none', M.medalTimes('odyssey', true) === null && M.medalTier('hopper', 60, true) === 0 && M.nextMedal('odyssey', 60, true) === null);
+  const rt = M.medalTimes('sprout', true), ft = M.medalTimes('sprout');
+  check('reverse medals: four falling targets of their own', rt.length === 4 && rt.every((t, i) => i === 0 || t < rt[i - 1]) && rt[2] === M.REF_REV.sprout && rt[0] !== ft[0], rt.join());
+  check('reverse medals: tiers and awards use the reverse table', M.medalTier('sprout', 82, true) === 2 && M.medalTier('sprout', 82) === 3 && M.medalAward('sprout', rt[0], rt[2], true).tier === 3 && M.medalAward('sprout', rt[2], rt[2], true) === null);
+  const recs = { 'sprout-r': { tt: rt[3] }, sprout: { tt: ft[0] }, 'coral-r': { tt: 999 } };
+  check('reverse medals: counted apart from the forward ones', M.trackTierRev(recs, 'sprout') === 4 && M.trackTier(recs, 'sprout') === 1 && M.medalCountRev(recs) === 4 && M.medalCount(recs) === 1);
+  // Gauntlet scoring
+  const done = (time, walls = 0, falls = 0) => ({ time, walls, falls, done: true });
+  const twenty = (w, f) => Array.from({ length: 20 }, (_, i) => done(40, i === 0 ? w : 0, i === 1 ? f : 0));
+  check('gauntlet: 20 tracks', EN.GAUNTLET_TRACKS.length === 20 && new Set(EN.GAUNTLET_TRACKS).size === 20 && EN.GAUNTLET_PAR > 700 && EN.GAUNTLET_PAR < 1600, `${EN.GAUNTLET_TRACKS.length} par ${EN.GAUNTLET_PAR}`);
+  let g = EN.gauntletScore(twenty(0, 0));
+  check('gauntlet: a clean run finishes with just the driving time', g.finished && !g.out && g.total === 800 && g.penalty === 0 && g.completed === 20, canon(g));
+  g = EN.gauntletScore(twenty(10, 5)); // 10 + 30 = 40 s of penalty, inside the budget
+  check('gauntlet: penalties are added to the total, inside the budget the run finishes', g.finished && g.penalty === 40 && g.total === 840 && g.left === 5, canon(g));
+  g = EN.gauntletScore(twenty(10, 6)); // 46 s: over
+  check('gauntlet: reaching the budget ends the run', !g.finished && g.out && g.left === 0, canon(g));
+  g = EN.gauntletScore(twenty(45, 0));
+  check('gauntlet: the budget itself is the limit', g.out && !g.finished);
+  g = EN.gauntletScore(twenty(0, 0).slice(0, 7));
+  check('gauntlet: a run still in progress is neither out nor finished', !g.out && !g.finished && g.completed === 7 && g.total === 280);
+  g = EN.gauntletScore([done(40), { time: 0, walls: 0, falls: 0, done: false }]);
+  check('gauntlet: an unfinished leg is out', g.out && !g.finished && g.completed === 1);
+  check('gauntlet: penalty per leg', EN.legPenalty({ walls: 3, falls: 2 }) === 3 * EN.PENALTY.wall + 2 * EN.PENALTY.fall && EN.legPenalty({}) === 0);
+  // the save field
+  check('encore field: junk becomes empty', canon(EN.cleanEncore(null)) === canon({ rc: [], gb: 0 }) && canon(EN.cleanEncore({ rc: ['__proto__', 7, 'nope', 'star-cup', 'star-cup'], gb: -5 })) === canon({ rc: ['star-cup'], gb: 0 }));
+  check('encore field: a Gauntlet time must be a sane number', [NaN, Infinity, 59, 86401, '700', null].every((v) => EN.cleanEncore({ gb: v }).gb === 0) && EN.cleanEncore({ gb: 600.126 }).gb === 600.13);
+  const ids = EN.ENCORE_CUPS.map((c) => c.id);
+  check('encore: the five forward cups', ids.length === 5 && !EN.ENCORE_CUPS.some((c) => c.reverse), ids.join());
+  const EA = { rc: ['star-cup'], gb: 900 }, EB = { rc: ['moon-cup', 'star-cup'], gb: 0 }, EC = { rc: [], gb: 700 };
+  const mg = (x, y) => EN.mergeEncore(x, y);
+  check('encore merge: cups union, the lowest Gauntlet time (zero is none)', canon(mg(EA, EB)) === canon({ rc: ['moon-cup', 'star-cup'], gb: 900 }) && mg(EA, EC).gb === 700 && mg(EB, EB).gb === 0);
+  check('encore merge: any order, any grouping, repeated', canon(mg(EA, EB)) === canon(mg(EB, EA)) && canon(mg(mg(EA, EB), EC)) === canon(mg(EA, mg(EB, EC))) && canon(mg(EA, EA)) === canon(EN.cleanEncore(EA)));
+  // progress, titles, hat
+  const c0 = C.newCareer();
+  check('encore: closed until every League season is cleared', !EN.encoreOpen(c0) && !EN.encoreOpen(null));
+  const open = C.newCareer();
+  for (const s of LG.LEAGUE) for (const e of s.events) if (e.boss) open.done[e.id] = true;
+  check('encore: open once the three season bosses are done', EN.encoreOpen(open));
+  open.done[LG.LEAGUE[2].events.find((e) => e.boss).id] = false;
+  check('encore: two seasons are not enough', !EN.encoreOpen(open));
+  const t = C.newCareer();
+  check('encore: no title and no hat at the start', EN.titleInfo(t) === null && EN.grantEncoreRewards(t).length === 0 && !t.cos.includes('en_gauntlet'));
+  check('encore: a cup is marked once', EN.markReverseCup(t, 'star-cup') && !EN.markReverseCup(t, 'star-cup') && !EN.markReverseCup(t, 'nope') && t.encore.rc.length === 1);
+  for (const id of ids) EN.markReverseCup(t, id);
+  check('encore: all five reverse cups give Rewinder', EN.titleInfo(t).name === 'Rewinder' && EN.encoreTitles(t).length === 1);
+  let r = EN.markGauntlet(t, EN.GAUNTLET_PAR + 30);
+  check('encore: a finish over par gives Runner and a best, no hat', r.best && !r.par && EN.encoreTitles(t).map((x) => x.id).join() === 'rewind,runner' && EN.grantEncoreRewards(t).length === 0);
+  r = EN.markGauntlet(t, EN.GAUNTLET_PAR + 60);
+  check('encore: a slower finish is not a best', !r.best && t.encore.gb === EN.GAUNTLET_PAR + 30);
+  r = EN.markGauntlet(t, EN.GAUNTLET_PAR - 1);
+  check('encore: within par: Champion first, the hat once', r.best && r.par && EN.titleInfo(t).name === 'Gauntlet Champion' && canon(EN.grantEncoreRewards(t)) === canon(['en_gauntlet']) && EN.grantEncoreRewards(t).length === 0 && t.cos.filter((x) => x === 'en_gauntlet').length === 1);
+  check('encore: bad times are ignored', !EN.markGauntlet(C.newCareer(), NaN).best && !EN.markGauntlet(C.newCareer(), 5).best);
+  const lg = C.newCareer(); lg.champion = true; for (const s of LG.LEAGUE) for (const e of s.events) { lg.done[e.id] = true; lg.stars[e.id] = 3; }
+  check('encore: the Legend title outranks Encore titles', LG.profileTitle(lg) === 'Legend' && EN.titleInfo(Object.assign(lg, { encore: { rc: ids, gb: 600 } })).name === 'Legend');
+  // the hat is an Encore prize: never in the machine or its collection count
+  const hat = CO.hatById('en_gauntlet');
+  const own = C.newCareer(); own.cos = ['en_gauntlet'];
+  check('encore hat: exists, is an Encore prize and is not counted in the Prize Machine', hat.id === 'en_gauntlet' && hat.rarity === 'event' && CO.ownedCount(own) === 0 && CO.owns(own, 'en_gauntlet') && typeof hat.how === 'string');
+  // it survives the save paths
+  const sv = C.newCareer(); sv.encore = { rc: ['star-cup', 'moon-cup'], gb: 750.5 };
+  const back = C.cleanCareer(JSON.parse(JSON.stringify(sv)));
+  check('encore save: round trip keeps the field', canon(back.encore) === canon({ rc: ['moon-cup', 'star-cup'], gb: 750.5 }), canon(back.encore));
+  const hostile = C.cleanCareer({ ...JSON.parse(JSON.stringify(sv)), encore: { rc: ['__proto__', { x: 1 }], gb: 'fast', evil: 1 } });
+  check('encore save: a hostile field is cleaned', canon(hostile.encore) === canon({ rc: [], gb: 0 }) && !('evil' in hostile.encore));
+  check('encore save: an old save without the field has an empty one', canon(C.cleanCareer(Object.assign(JSON.parse(JSON.stringify(sv)), { encore: undefined })).encore) === canon({ rc: [], gb: 0 }));
+  const withBest = Object.assign(JSON.parse(JSON.stringify(sv)), { encore: { rc: [], gb: EN.GAUNTLET_PAR - 5 } });
+  check('encore save: the hat follows from a within-par Gauntlet time', C.cleanCareer(withBest).cos.includes('en_gauntlet') && !C.cleanCareer(Object.assign(withBest, { encore: { rc: [], gb: EN.GAUNTLET_PAR + 5 } })).cos.includes('en_gauntlet'));
+  const ma = C.cleanCareer(Object.assign(JSON.parse(JSON.stringify(sv)), { encore: { rc: ['star-cup'], gb: 900 } }), null), mb = C.cleanCareer(Object.assign(JSON.parse(JSON.stringify(sv)), { encore: { rc: ['moon-cup'], gb: 800 } }), null);
+  const m1 = S.mergeCareer(ma, mb, null), m2 = S.mergeCareer(mb, ma, null);
+  check('encore sync: both devices end with the cups of both and the lower time, in either order', canon(m1.encore) === canon({ rc: ['moon-cup', 'star-cup'], gb: 800 }) && canon(m1.encore) === canon(m2.encore), canon(m1.encore));
+}
+
 console.log(`node tier: ${checks} checks in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 console.log('errors', fails);
 process.exit(fails ? 1 : 0);

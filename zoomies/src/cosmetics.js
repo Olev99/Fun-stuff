@@ -13,6 +13,8 @@ export const RARITY = {
   jackpot: { name: 'Jackpot', weight: 0, refund: 0, color: '#ff5ad8' },
   // Legends League rank rewards (league.js): never in the machine, owned when the rank is reached.
   league: { name: 'Legend', weight: 0, refund: 0, color: '#ffd23f' },
+  // Encore rewards (encore.js): never in the machine, won by the post-League goals.
+  event: { name: 'Encore', weight: 0, refund: 0, color: '#ff9e3d' },
 };
 
 export const CAPSULE_PRICE = 600;
@@ -220,6 +222,17 @@ export const HATS = [
       for (const s of [-1, 1]) B.add(new THREE.BoxGeometry(0.34, 0.07, 0.03), '#fff3a0', [s * 0.36, 0.14, -0.06], [0, s * 0.35, -s * 0.5], 1, 'glow');
     },
   },
+  // Encore reward (encore.js): finish the Zoomie Gauntlet within par. `how` tells a locked slot how to get it.
+  {
+    id: 'en_gauntlet', name: 'Gauntlet Helm', rarity: 'event', icon: '🔥', how: 'Finish the Zoomie Gauntlet within its par time (Career, Encore)',
+    build: (B) => {
+      B.add(dome(0.38), '#c0202a', [0, -0.1, 0], [0, 0, 0], [1, 0.92, 1], 'plastic');
+      B.add(new THREE.BoxGeometry(0.5, 0.09, 0.07), '#1d1a22', [0, 0.02, 0.34], [0, 0, 0], 1, 'plastic');
+      B.add(cone(0.1, 0.42, 6), '#ff9e3d', [0, 0.32, -0.08], [-0.25, 0, 0], [0.5, 1, 1.4], 'glowHot');
+      B.add(cone(0.07, 0.3, 6), '#ffd23f', [0, 0.28, -0.12], [-0.35, 0, 0], [0.5, 1, 1.2], 'glow');
+      B.add(ring(0.38, 0.025, 24), '#ffd23f', [0, -0.02, 0], [Math.PI / 2, 0, 0], 1, 'metal');
+    },
+  },
 ];
 
 // Boost flame colours, and the sparkles left behind while boosting.
@@ -261,8 +274,8 @@ export const KINDS = [
 ];
 
 const ALL = KINDS.flatMap((k) => k.list.map((it) => ({ ...it, kind: k.id })));
-// The gumball machine and its collection count leave the League rewards out.
-const GUM = ALL.filter((it) => it.rarity !== 'league');
+// The gumball machine and its collection count leave the League, Encore and seasonal rewards out.
+const GUM = ALL.filter((it) => !['league', 'event', 'season'].includes(it.rarity));
 
 export const hatById = (id) => HATS.find((h) => h.id === id) || HATS[0];
 export const trailById = (id) => TRAILS.find((t) => t.id === id) || TRAILS[0];
@@ -317,6 +330,8 @@ export function ownedCount(c) {
 }
 
 export const COSMETIC_TOTAL = GUM.length - STARTER.length;
+// A seasonal hat is listed once won, or while its month is on. Everything else is always listed.
+export const seasonHatShown = (c, it, now = new Date()) => it.season === undefined || owns(c, it.id) || it.season === now.getUTCMonth();
 export const LEAGUE_COSMETICS = ALL.filter((it) => it.rarity === 'league');
 
 // One turn of the gumball machine. Costs a free capsule if you have one,

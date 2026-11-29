@@ -8,6 +8,7 @@ import {
 import { PART_LIST, partById, TIER_NAME } from './parts.js';
 import { rankInfo, leagueStars, LEAGUE_MAX_STARS, RANK_REWARDS, REWARD_RANKS, MAX_RANK, RANK_STARS } from './league.js';
 import { cosmeticById } from './cosmetics.js';
+import { encoreOpen } from './encore.js';
 import { evDefs, evNames } from './evint.js';
 import {
   loadout, socketsOf, owned, freeCopies, fittedCount, equip, unequip, savePreset, loadPreset, buy, sell, sellValue, inStock,
@@ -164,6 +165,7 @@ export class CareerUI {
     $('chap-story').innerHTML = lg ? this._rankStrip()
       : `<span class="pips">${list.map((_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('')}</span><span class="clue">${clues.length ? `<b>Clue:</b> ${esc(clues[clues.length - 1])}` : 'Win races to uncover the story.'}</span>`;
     this._leagueCard();
+    this._encoreCard();
     $('chap-prev').disabled = this.ci === 0;
     $('chap-next').disabled = this.ci >= list.length - 1;
     $('scr-career').classList.toggle('locked', !unlocked);
@@ -208,6 +210,13 @@ export class CareerUI {
     const ri = rankInfo(c);
     const sub = !c.champion ? '🔒 Win the Golden Wheel to enter' : c.seen['L1-intro'] ? `Legend Rank ${ri.rank} · ★ ${ri.stars}/${LEAGUE_MAX_STARS}` : 'NEW: the post-game is open!';
     b.innerHTML = `<b>🏛️ Legends League</b><small>${sub}</small>`;
+  }
+
+  // After the whole League is cleared, a card for the Encore goals (encore.js) joins the League card.
+  _encoreCard() {
+    const b = $('chap-encore');
+    b.hidden = !encoreOpen(this.c);
+    if (!b.hidden) b.innerHTML = `<b>🎬 Encore</b><small>New goals</small>`;
   }
 
   // The Legend Rank strip on the League map: ten pips, the reward ranks marked, and the next reward.
@@ -263,6 +272,7 @@ export class CareerUI {
     else if (a === 'school') this.app.startSchool('career');
     else if (a === 'prev' && this.ci > 0) { this.ci--; this.sel = null; this.render(); }
     else if (a === 'next' && this.ci < this.list.length - 1) { this.ci++; this.sel = null; this.render(); }
+    else if (a === 'encore') { if (encoreOpen(c)) this.app.encoreUI.open('career'); }
     else if (a === 'league') {
       if (!c.champion) { this.app.audio.play('uiBack'); this.app.hud.toast('Win the Golden Wheel to enter'); return; }
       this.league = !this.league;

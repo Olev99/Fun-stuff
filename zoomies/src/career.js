@@ -6,6 +6,7 @@ import { fmtTime } from './util.js';
 import { levelOf, oldLevel, DAILY_MODS, evSeedOf, MAX_EV_SEEN, ACHIEVEMENTS } from './profile.js';
 import { LEAGUE, legendRank, grantLeagueRewards, enforceLeagueRewards } from './league.js';
 import { emptyWeekly } from './weekly.js';
+import { emptyEncore, cleanEncore, grantEncoreRewards } from './encore.js';
 import { RACER_IDS, BODY_IDS, MAX_XP, emptyMastery, CAP_EVERY, totalLevels } from './mastery.js';
 import { partById, isPart, MAX_PARTS, MAX_SOLD, MAX_SOCKETS, EARNED_SELL } from './parts.js';
 import { newLedger, cleanLedger, totals, credit, deviceId, setBit, dayBit, weekBit, popcount, CLAIMS, store } from './ledger.js';
@@ -334,6 +335,7 @@ export function newCareer() {
     missions: { day: '', prog: {}, done: [], streak: 0, last: '' }, // daily missions (missions.js)
     weekly: emptyWeekly(), // Weekly Cup (weekly.js)
     mastery: emptyMastery(), // racer and ride mastery (mastery.js)
+    encore: emptyEncore(), // post-League goals (encore.js): reverse cups cleared and the best Gauntlet time
     lvlPaid: 1, // highest level whose rewards were paid
     // gumball machine prizes: owned ids and what you're wearing
     cos: [], hat: 'nohat', trail: 'classic', horn: 'beep',
@@ -450,6 +452,7 @@ export function cleanCareer(saved, dev = deviceId()) {
   c.missions = cleanMissions(saved.missions);
   c.weekly = cleanWeekly(saved.weekly);
   c.mastery = cleanMastery(saved.mastery);
+  c.encore = cleanEncore(saved.encore);
   // The ledger: a save from before it becomes one legacy entry; otherwise it is checked and the
   // visible numbers are rebuilt from it.
   if (!isObj(saved.led)) legacyLedger(c, saved.sync);
@@ -462,6 +465,7 @@ export function cleanCareer(saved, dev = deviceId()) {
   normalizeShop(c);
   // Legend Rank rewards follow from the League stars, so a merged or imported save has exactly the ones it has earned.
   enforceLeagueRewards(c);
+  grantEncoreRewards(c); // the Gauntlet hat follows from the best Gauntlet time
   // A fix-up above (a fitted part no longer owned, say) is a new version: one tick later, so two
   // devices that fixed it up differently still agree on which one wins.
   for (const [t, hk, h] of [['pt', 'ph', prefsHash(c)], ['lt', 'lh', fitHash(c)]]) if (c.led[hk] && c.led[hk] !== h) { c.led[hk] = h; c.led[t]++; }
