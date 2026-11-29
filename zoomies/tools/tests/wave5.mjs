@@ -10,8 +10,9 @@ let fails = 0;
 const check = (name, ok, extra = '') => { if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? ' ' + extra : ''}`); };
 const URL = 'http://localhost:' + (process.env.ZPORT || 8000) + '/index.html';
 const KEY = 'zoomies-career-v1';
-const open = async (touch, save = null, extra = null, hash = '') => {
+const open = async (touch, save = null, extra = null, hash = '', fixed = null) => {
   const ctx = await b.newContext(touch ? { viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true } : { viewport: { width: 1470, height: 860 } });
+  if (fixed) await ctx.clock.setFixedTime(new Date(fixed)); // the date the game sees (seasons)
   await ctx.addInitScript(([k, s]) => { try { if (!sessionStorage.getItem('w5')) { sessionStorage.setItem('w5', '1'); localStorage.clear(); localStorage.setItem('zoomies.settings.v1', JSON.stringify({ quality: 'low', introDone: true, lessonsDone: true })); if (s) localStorage.setItem(k, JSON.stringify(s)); } } catch (e) {} }, [KEY, save]);
   if (extra) await ctx.addInitScript(extra);
   const p = await ctx.newPage();
@@ -291,6 +292,57 @@ if (run('encore')) {
   check('reverse medals: the track card shows the four reverse targets', /🥇/.test(await p.evaluate(() => document.querySelector('#track-row .tcard.sel .medals, #track-row .medals').textContent)));
   await shot(p, 'reverse-medals', 'phone');
   await p.context().close();
+}
+
+// ---------------- 4. Seasons by date ----------------
+if (run('seasons')) {
+  const text = (p, sel) => p.evaluate((s) => document.querySelector(s).textContent, sel);
+  for (const touch of [true, false]) {
+    const tag = touch ? 'phone' : 'desk';
+    // October 2026: Spooky Season
+    const p = await open(touch, null, null, '', '2026-10-14T10:00:00Z');
+    check(`${tag}: seasons: the title shows the month's theme`, /Spooky Season/.test(await text(p, '#season-chip')) && /day/.test(await text(p, '#season-chip')), await text(p, '#season-chip'));
+    check(`${tag}: seasons: its colour accent tints the title screen`, (await p.evaluate(() => document.getElementById('scr-title').style.getPropertyValue('--season'))) === '#ff8a3d');
+    await shot(p, 'season-title', tag);
+    await click(p, '#season-chip');
+    check(`${tag}: seasons: the chip opens the Season card`, (await screen(p)) === 'results' && /Spooky Season/.test(await text(p, '#res-title')));
+    const card = await text(p, '#res-body');
+    check(`${tag}: seasons: the card lists the twists, the three tracks and the two hats`, /Ghost|Spook/i.test(card) && /Storm Week/.test(card) && /Spooky Hollow/.test(card) && /Witch Hat/.test(card) && /Pumpkin Horns/.test(card), card.slice(0, 300));
+    await shot(p, 'season-card', tag);
+    if (touch) {
+      await click(p, '#res-buttons [data-go="season:tt"]');
+      check('seasons: the Time Trial button goes to the racer pick for a featured track', (await screen(p)) === 'char' && (await p.evaluate(() => window.zoomies.settings.track)) === 'hollow' && (await p.evaluate(() => window.zoomies.ui.mode)) === 'tt');
+      // a Time Trial lap on a featured track earns the hats its medal time reaches
+      await p.evaluate(() => { const a = window.zoomies; a.startRace({ mode: 'tt', trackId: 'hollow', player: 'mochi', speedClass: 'zoom' }); });
+      const time = await drive(p, 1);
+      await p.waitForTimeout(250);
+      const tier = await p.evaluate(async (t) => (await import('./src/medals.js')).medalTier('hollow', t), time);
+      const cos = await p.evaluate(() => window.zoomies.career.cos.filter((x) => x.startsWith('ss_')));
+      const want = [tier >= 2 ? 'ss_10a' : null, tier >= 3 ? 'ss_10b' : null].filter(Boolean);
+      check('seasons: the run earns exactly the hats its medal reaches', JSON.stringify(cos) === JSON.stringify(want), `${time.toFixed(2)} s tier ${tier} -> ${cos}`);
+      if (want.length) check('seasons: the results say so', /New seasonal hat/.test(await text(p, '#res-body')));
+      await p.evaluate(() => { window.zoomies.career.cos.push('ss_10b'); window.zoomies.career.hat = 'ss_10b'; });
+      // the Prize Machine hats list: this month's hats, the owned one worn, other months' hidden
+      await p.evaluate(() => { const g = window.zoomies.gumballUI; g.open('title'); g.tab = 'hat'; g.render(); });
+      await p.waitForTimeout(600);
+      const names = await p.evaluate(() => [...document.querySelectorAll('#gum-body .cos .cn')].map((e) => e.textContent));
+      check('seasons: the hat list shows this month\'s and owned seasonal hats only', names.includes('Witch Hat') && !names.includes('Frostbite Beanie') && !names.includes('Starlight Topper'), names.join());
+      await shot(p, 'season-hats', tag);
+      // a plain win in the wrong month earns nothing: November's featured tracks are gear, glacier and magma
+    }
+    await p.context().close();
+  }
+  // the same lap on Spooky Hollow in November is not a featured track
+  const n = await open(true, null, null, '', '2026-11-14T10:00:00Z');
+  check('seasons: November has its own theme', /Gear Grind/.test(await text(n, '#season-chip')));
+  await n.evaluate(() => { window.zoomies.startRace({ mode: 'tt', trackId: 'hollow', player: 'mochi', speedClass: 'zoom' }); });
+  await drive(n, 1);
+  check('seasons: a lap on another month\'s track earns no hat', (await n.evaluate(() => window.zoomies.career.cos.filter((x) => x.startsWith('ss_')))).length === 0);
+  await n.context().close();
+  // December, UTC: a clock that already says January 1st in Kiribati is still December for the game until midnight UTC
+  const d = await open(true, null, null, '', '2026-12-31T23:30:00Z');
+  check('seasons: the theme follows the UTC month', /Winter Wonderland/.test(await text(d, '#season-chip')));
+  await d.context().close();
 }
 
 await b.close();

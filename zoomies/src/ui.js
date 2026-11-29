@@ -17,6 +17,7 @@ import { isTouch } from './platform.js';
 import { weeklyFor, weeklyBest, weeklyStreak, weekNum, timeLeftText, WEEKLY_XP, WEEKLY_XP_BASE } from './weekly.js';
 import { rankInfo, MAX_RANK, LEAGUE_MAX_STARS } from './league.js';
 import { titleInfo, encoreOpen, encoreOf, ENCORE_CUPS } from './encore.js';
+import { seasonOf, daysLeft } from './seasons.js';
 import { masteryOf, titleFor, STAR_COLORS, RACER_IDS, BODY_IDS } from './mastery.js';
 import { levelOf, ACHIEVEMENTS, dailyFor, dailyGoalText, dailyDoneToday, dailyStreak, dailyReward, dailyTrackName } from './profile.js';
 import { ITEMS } from './items.js';
@@ -95,6 +96,7 @@ export class UI {
         else if (action === 'resume') app.resumeCup();
         else if (action === 'party') app.party.open();
         else if (action === 'friends') app.friends.open();
+        else if (action === 'season') app.seasonUI.open();
         else { this.mode = action; this.charSelect(); }
         break;
       case 'char':
@@ -232,6 +234,10 @@ export class UI {
     const streak = dailyStreak(c);
     const ttl = (titleInfo(c) || {}).name;
     $('pchip').innerHTML = `<b>Lv ${lv.level}</b>${ttl ? `<em class="ptitle">${ttl}</em>` : ''}<i class="pbar"><i style="width:${Math.round((lv.into / lv.need) * 100)}%"></i></i><span>🪙 ${c.coins.toLocaleString('en-US')}</span>${streak ? `<span>🔥 ${streak}</span>` : ''}`;
+    // The month's theme (seasons.js): its colour tints the title screen and the chip opens the Season card.
+    const se = seasonOf(), left = daysLeft();
+    $('scr-title').style.setProperty('--season', se.accent);
+    $('season-chip').innerHTML = `<span>${se.icon}</span><b>${se.name}</b><small>${left} day${left === 1 ? '' : 's'} left</small>`;
     const d = dailyFor();
     const done = dailyDoneToday(c);
     $('menu-daily').textContent = done ? `Done today ✓ · ${streak}-day streak` : `${d.mod.icon} ${d.mod.name} · +${150 + Math.round(dailyReward(streak + 1) / 2)} XP · 🍬`;

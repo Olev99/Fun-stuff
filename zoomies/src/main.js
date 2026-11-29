@@ -41,6 +41,8 @@ import { cleanRules, lapsXp } from './custom.js';
 import { Party } from './party.js';
 import { Friends } from './friends.js';
 import { EncoreUI } from './encoreui.js';
+import { SeasonUI } from './seasonui.js';
+import { seasonAward } from './seasons.js';
 
 const POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
 
@@ -122,6 +124,7 @@ class App {
     this.party = new Party(this);
     this.friends = new Friends(this);
     this.encoreUI = new EncoreUI(this);
+    this.seasonUI = new SeasonUI(this);
     this.gumballUI = new GumballUI(this);
     this.coach = new Coach(this);
     // A phone can be the steering wheel for a computer (see wheel.js).
@@ -697,7 +700,10 @@ class App {
       saveRecords(this.records);
       if (newBest) addStat(this.career, 'tt');
       if (race.newGhost && race.ghost) addStat(this.career, 'ghosts');
-      const rw = this.profileAward(race, me, { record: newBest, xpBonus: medal ? medal.xp : 0, medal });
+      // This month's seasonal hats (seasons.js): a featured track's medal time in a forward Time Trial run, even if it is no personal best.
+      const hats = !rev ? seasonAward(this.career, race.trackDef.id, total) : [];
+      const rw = this.profileAward(race, me, { record: newBest, xpBonus: medal ? medal.xp : 0, medal })
+        + hats.map((h) => `<div class="rw-ach">${h.icon} New seasonal hat: <b>${h.name}</b> <span>wear it in the Prize Machine</span></div>`).join('');
       const tier = hasMedals ? medalTier(race.trackDef.id, rec.tt, rev) : 0, nx = hasMedals ? nextMedal(race.trackDef.id, rec.tt, rev) : null;
       const gt = race.ghost && race.ghost.g.time, gd = gt ? total - gt : 0;
       const gname = race.ghostOwner ? `${race.ghostOwner}'s ghost` : 'your ghost';
@@ -899,6 +905,7 @@ class App {
 
   onResultsAction(action) {
     if (action.startsWith('enc:')) { this.encoreUI.action(action.slice(4)); return; }
+    if (action.startsWith('season:')) { this.seasonUI.action(action.slice(7)); return; }
     switch (action) {
       case 'career':
         if (this.gp) clearCup();

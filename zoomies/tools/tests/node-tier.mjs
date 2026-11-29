@@ -356,6 +356,84 @@ const { pickNext } = await src('padnav.js');
   check('encore sync: both devices end with the cups of both and the lower time, in either order', canon(m1.encore) === canon({ rc: ['moon-cup', 'star-cup'], gb: 800 }) && canon(m1.encore) === canon(m2.encore), canon(m1.encore));
 }
 
+// ---- Seasons by date ----
+{
+  const SE = await src('seasons.js');
+  const CO = await src('cosmetics.js');
+  const W = await src('weekly.js');
+  const P = await src('profile.js');
+  const M = await src('medals.js');
+  const trackIds = new Set(TRACKS.map((t) => t.id));
+  const modIds = new Set(P.DAILY_MODS.map((m) => m.id));
+  const hex = /^#[0-9a-f]{6}$/i;
+  check('seasons: twelve themes', SE.SEASONS.length === 12 && new Set(SE.SEASONS.map((s) => s.id)).size === 12);
+  SE.SEASONS.forEach((s, i) => {
+    const tag = `season ${i + 1} ${s.id}`;
+    check(`${tag}: a name, icon, blurb and a colour accent`, s.name && s.icon && s.blurb && hex.test(s.accent), s.accent);
+    check(`${tag}: three different featured tracks with medal times`, s.tracks.length === 3 && new Set(s.tracks).size === 3 && s.tracks.every((id) => trackIds.has(id) && M.medalTimes(id)), s.tracks.join());
+    check(`${tag}: three different twists the Weekly Cup knows (not the Gem Rush goal)`, s.twists.length === 3 && new Set(s.twists).size === 3 && s.twists.every((id) => modIds.has(id) && id !== 'gems'), s.twists.join());
+    check(`${tag}: two hats, a Silver one then a Gold one, with a known shape and colours`, s.hats.length === 2 && s.hats[0].tier === 2 && s.hats[1].tier === 3 && s.hats.every((h) => h.id.startsWith(`ss_${String(i + 1).padStart(2, '0')}`) && h.name && h.icon && hex.test(h.c1) && hex.test(h.c2) && CO.SEASON_SHAPES[h.shape]));
+  });
+  check('seasons: hat ids are unique and none clashes with another cosmetic', new Set(SE.SEASON_HATS.map((h) => h.id)).size === 24 && SE.SEASON_HATS.every((h) => CO.cosmeticById(h.id) && CO.cosmeticById(h.id).rarity === 'season'));
+  // the month, in UTC, picks the theme
+  const at = (iso) => SE.seasonOf(new Date(iso));
+  let ok = true;
+  for (let m = 0; m < 12; m++) {
+    const first = Date.UTC(2026, m, 1), last = Date.UTC(2026, m + 1, 1) - 1;
+    if (SE.seasonOf(new Date(first)) !== SE.SEASONS[m] || SE.seasonOf(new Date(last)) !== SE.SEASONS[m]) ok = false;
+  }
+  check('seasons: every month starts and ends on its own theme', ok);
+  check('seasons: the year turns at midnight UTC', at('2026-12-31T23:59:59Z') === SE.SEASONS[11] && at('2027-01-01T00:00:00Z') === SE.SEASONS[0]);
+  check('seasons: it is the UTC month, whatever the clock zone says', at('2026-03-01T00:00:00+14:00') === SE.SEASONS[1] && at('2026-02-28T23:30:00-05:00') === SE.SEASONS[2] && at('2026-12-31T20:00:00-10:00') === SE.SEASONS[0]);
+  check('seasons: the key is year and month', SE.seasonKey(new Date('2026-07-09T12:00:00Z')) === '2026-07' && SE.seasonKey(new Date('2028-02-29T23:59:59Z')) === '2028-02');
+  check('seasons: whole days left, counting today', SE.daysLeft(new Date('2026-01-01T00:00:00Z')) === 31 && SE.daysLeft(new Date('2026-01-31T12:00:00Z')) === 1 && SE.daysLeft(new Date('2028-02-01T00:00:00Z')) === 29 && SE.daysLeft(new Date('2026-04-30T23:59:59Z')) === 1);
+  // the Weekly Cup twist set
+  const seen = SE.SEASONS.map(() => new Set());
+  let weeks = 0, wok = true, same = true;
+  for (let t = Date.UTC(2026, 0, 5); t < Date.UTC(2032, 0, 1); t += 7 * 864e5) {
+    const wk = W.weekOf(new Date(t)), a = W.weeklyFor(wk), b = W.weeklyFor(wk);
+    const season = SE.SEASONS[new Date(W.weekStart(wk) + 3 * 864e5).getUTCMonth()];
+    weeks++;
+    if (!season.twists.includes(a.mod.id)) wok = false;
+    if (JSON.stringify(a) !== JSON.stringify(b)) same = false;
+    if (!['chill', 'zoom', 'turbo'].includes(a.cls) || !['easy', 'normal', 'hard'].includes(a.diff) || a.tracks.length !== 4 || new Set(a.tracks).size !== 4) wok = false;
+    if (a.mod.cls && a.cls !== a.mod.cls) wok = false;
+    seen[season === undefined ? 0 : SE.SEASONS.indexOf(season)].add(a.mod.id);
+  }
+  check(`weekly: ${weeks} weeks over six years all take a twist from their month's set, with a valid cup`, wok);
+  check('weekly: the same week is always the same cup', same);
+  check('weekly: over the years every twist of every set comes up', SE.SEASONS.every((s, i) => s.twists.every((id) => seen[i].has(id))), seen.map((x, i) => SE.SEASONS[i].twists.filter((id) => !x.has(id)).join()).join('|'));
+  // hats from medals in the month
+  const jan = new Date('2026-01-15T10:00:00Z'), feb = new Date('2026-02-15T10:00:00Z');
+  const ft = M.medalTimes('frost');
+  const c = C.newCareer();
+  check('season hats: a track that is not featured earns nothing', SE.seasonAward(c, 'sprout', 1, jan).length === 0 && c.cos.length === 0);
+  check('season hats: Bronze is not enough', SE.seasonAward(c, 'frost', ft[0], jan).length === 0);
+  check('season hats: Silver on a featured track earns the first hat', canon(SE.seasonAward(c, 'frost', ft[1], jan).map((h) => h.id)) === canon(['ss_01a']) && c.cos.includes('ss_01a'));
+  check('season hats: it is paid once', SE.seasonAward(c, 'glacier', M.medalTimes('glacier')[1], jan).length === 0 && c.cos.filter((x) => x === 'ss_01a').length === 1);
+  check('season hats: Gold on another featured track earns the second', canon(SE.seasonAward(c, 'cloud', M.medalTimes('cloud')[2], jan).map((h) => h.id)) === canon(['ss_01b']));
+  const c2 = C.newCareer();
+  check('season hats: a Gold run earns both at once', SE.seasonAward(c2, 'frost', ft[3], jan).length === 2);
+  check('season hats: another month has other hats and other tracks', SE.seasonAward(C.newCareer(), 'frost', ft[3], feb).length === 0 && SE.seasonAward(C.newCareer(), 'candy', M.medalTimes('candy')[2], feb).length === 2);
+  check('season hats: a slower time than Bronze, NaN or zero earn nothing', SE.seasonAward(C.newCareer(), 'frost', 9999, jan).length === 0 && SE.seasonAward(C.newCareer(), 'frost', NaN, jan).length === 0 && SE.seasonAward(C.newCareer(), 'frost', 0, jan).length === 0);
+  const st = SE.seasonStatus(c, jan);
+  check('season hats: the card knows which are owned', st.length === 2 && st.every((h) => h.own));
+  // listing
+  const mine = C.newCareer(); mine.cos = ['ss_05a'];
+  const hatJan = CO.cosmeticById('ss_01a'), hatMay = CO.cosmeticById('ss_05a'), hatDec = CO.cosmeticById('ss_12b');
+  check('season hats: listed in their month, or once won; always for ordinary hats', CO.seasonHatShown(mine, hatJan, jan) && !CO.seasonHatShown(mine, hatDec, jan) && CO.seasonHatShown(mine, hatMay, jan) && CO.seasonHatShown(mine, CO.cosmeticById('crown'), jan));
+  const all = C.newCareer(); all.cos = SE.SEASON_HATS.map((h) => h.id);
+  check('season hats: not part of the Prize Machine or its collection count', CO.ownedCount(all) === 0 && !CO.COSMETIC_TOTAL === false);
+  // every hat builds something
+  let built = true;
+  for (const h of SE.SEASON_HATS) {
+    const parts = [];
+    try { CO.hatById(h.id).build({ add: (geo, color, ...rest) => parts.push([geo, color, ...rest]) }); } catch (e) { built = false; }
+    if (parts.length < 2 || !parts.every((p) => p[0] && hex.test(p[1]))) built = false;
+  }
+  check('season hats: all 24 build with at least two coloured parts', built);
+}
+
 console.log(`node tier: ${checks} checks in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 console.log('errors', fails);
 process.exit(fails ? 1 : 0);
