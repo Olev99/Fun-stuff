@@ -1,5 +1,5 @@
 {
- "v": "e16fa8f",
+ "v": "29bb131",
  "urls": [
   "index.html",
   "version.json",
@@ -36,7 +36,7 @@
   "src/ghostlink.js?v=46933c9d",
   "src/gumballui.js?v=0e05fefd",
   "src/helphint.js?v=ff760d33",
-  "src/hud.js?v=ffdbb6cf",
+  "src/hud.js?v=be4eb746",
   "src/input.js?v=07deb9c3",
   "src/items.js?v=31d64c77",
   "src/kart.js?v=29ec60cf",
@@ -60,7 +60,7 @@
   "src/prizes.js?v=d0bd0c6d",
   "src/profile.js?v=9429a750",
   "src/pwa.js?v=bed58c2f",
-  "src/race.js?v=d3341ed0",
+  "src/race.js?v=55762336",
   "src/safeui.js?v=ce8fe585",
   "src/seasons.js?v=858e5026",
   "src/seasonui.js?v=764386f8",

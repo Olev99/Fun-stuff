@@ -147,7 +147,7 @@ export class HUD {
     const s = Math.min(sx, sz);
     const ox = (W - (b.maxX - b.minX) * s) / 2, oz = (H - (b.maxZ - b.minZ) * s) / 2;
     // Screen x = -worldX so the map matches the driver's left/right when heading "up".
-    this.mapT = (x, z) => [W - (ox + (x - b.minX) * s), H - (oz + (z - b.minZ) * s)];
+    this.mapT = (x, z, out = [0, 0]) => { out[0] = W - (ox + (x - b.minX) * s); out[1] = H - (oz + (z - b.minZ) * s); return out; };
     const bg = document.createElement('canvas');
     bg.width = W;
     bg.height = H;
@@ -233,7 +233,7 @@ export class HUD {
     for (let i = order.length - 1; i >= 0; i--) {
       const k = order[i];
       if (k.isPlayer || k.out) continue;
-      const [x, y] = this.mapT(k.pos.x, k.pos.z);
+      const m = this.mapT(k.pos.x, k.pos.z, this._mp || (this._mp = [0, 0])), x = m[0], y = m[1]; // reused: drawn every other frame
       c.fillStyle = k.ch.color;
       c.strokeStyle = '#1d1537';
       c.lineWidth = 3;
@@ -244,7 +244,7 @@ export class HUD {
     }
     const p = race.player;
     if (p) {
-      const [x, y] = this.mapT(p.pos.x, p.pos.z);
+      const m = this.mapT(p.pos.x, p.pos.z, this._mp || (this._mp = [0, 0])), x = m[0], y = m[1];
       c.fillStyle = '#ffd23f';
       c.strokeStyle = '#1d1537';
       c.lineWidth = 4;
