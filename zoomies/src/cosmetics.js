@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { PAINTS, paintById } from './career.js';
+import { SEASON_HATS, SEASONS } from './seasons.js';
+import { trackById } from './tracks.js';
+import { MEDALS } from './medals.js';
 
 // Things to win from the gumball machine: hats for your racer, colours for
 // your boost flames, and the horn you honk when you pass someone.
@@ -13,6 +16,10 @@ export const RARITY = {
   jackpot: { name: 'Jackpot', weight: 0, refund: 0, color: '#ff5ad8' },
   // Legends League rank rewards (league.js): never in the machine, owned when the rank is reached.
   league: { name: 'Legend', weight: 0, refund: 0, color: '#ffd23f' },
+  // Encore rewards (encore.js): never in the machine, won by the post-League goals.
+  event: { name: 'Encore', weight: 0, refund: 0, color: '#ff9e3d' },
+  // Seasonal hats (seasons.js): won with medals in their month, never in the machine.
+  season: { name: 'Seasonal', weight: 0, refund: 0, color: '#ff9ec8' },
 };
 
 export const CAPSULE_PRICE = 600;
@@ -220,7 +227,78 @@ export const HATS = [
       for (const s of [-1, 1]) B.add(new THREE.BoxGeometry(0.34, 0.07, 0.03), '#fff3a0', [s * 0.36, 0.14, -0.06], [0, s * 0.35, -s * 0.5], 1, 'glow');
     },
   },
+  // Encore reward (encore.js): finish the Zoomie Gauntlet within par. `how` tells a locked slot how to get it.
+  {
+    id: 'en_gauntlet', name: 'Gauntlet Helm', rarity: 'event', icon: '🔥', how: 'Finish the Zoomie Gauntlet within its par time (Career, Encore)',
+    build: (B) => {
+      B.add(dome(0.38), '#c0202a', [0, -0.1, 0], [0, 0, 0], [1, 0.92, 1], 'plastic');
+      B.add(new THREE.BoxGeometry(0.5, 0.09, 0.07), '#1d1a22', [0, 0.02, 0.34], [0, 0, 0], 1, 'plastic');
+      B.add(cone(0.1, 0.42, 6), '#ff9e3d', [0, 0.32, -0.08], [-0.25, 0, 0], [0.5, 1, 1.4], 'glowHot');
+      B.add(cone(0.07, 0.3, 6), '#ffd23f', [0, 0.28, -0.12], [-0.35, 0, 0], [0.5, 1, 1.2], 'glow');
+      B.add(ring(0.38, 0.025, 24), '#ffd23f', [0, -0.02, 0], [Math.PI / 2, 0, 0], 1, 'metal');
+    },
+  },
 ];
+
+// Seasonal hats (seasons.js): the data names a shape and two colours, these build them.
+export const SEASON_SHAPES = {
+  beanie: (B, a, b) => {
+    B.add(dome(0.4), a, [0, -0.12, 0], [0, 0, 0], [1, 0.95, 1], 'fabric');
+    B.add(cyl(0.41, 0.41, 0.12), b, [0, -0.08, 0], [0, 0, 0], 1, 'fabric');
+    B.add(ball(0.11), b, [0, 0.28, 0], [0, 0, 0], 1, 'fabric');
+  },
+  crown: (B, a, b) => {
+    B.add(cyl(0.3, 0.27, 0.2, 24), a, [0, 0.06, 0], [0, 0, 0], 1, 'metal');
+    for (let i = 0; i < 6; i++) {
+      const t = (i / 6) * Math.PI * 2;
+      B.add(cone(0.075, 0.22, 8), a, [Math.sin(t) * 0.28, 0.26, Math.cos(t) * 0.28], [0, 0, 0], 1, 'metal');
+      B.add(ball(0.04), b, [Math.sin(t) * 0.28, 0.38, Math.cos(t) * 0.28], [0, 0, 0], 1, 'gloss');
+    }
+  },
+  wreath: (B, a, b) => {
+    B.add(ring(0.36, 0.03, 28), b, [0, 0, 0], [Math.PI / 2, 0, 0], 1, 'fabric');
+    for (let i = 0; i < 10; i++) {
+      const t = (i / 10) * Math.PI * 2;
+      if (Math.cos(t) > 0.85) continue; // open at the back
+      B.add(ball(0.09), i % 2 ? a : b, [Math.sin(t) * 0.37, 0.03, Math.cos(t) * 0.37], [0, t, 0], [0.8, 0.6, 0.8], 'fabric');
+    }
+  },
+  topper: (B, a, b) => {
+    B.add(cyl(0.42, 0.42, 0.04, 28), a, [0, 0.02, 0], [0, 0, 0], 1, 'fabric');
+    B.add(cyl(0.26, 0.26, 0.4, 24), a, [0, 0.24, 0], [0, 0, 0], 1, 'fabric');
+    B.add(cyl(0.265, 0.265, 0.08, 24), b, [0, 0.12, 0], [0, 0, 0], 1, 'fabric');
+  },
+  witch: (B, a, b) => {
+    B.add(cyl(0.5, 0.5, 0.04, 28), a, [0, 0.02, 0], [0, 0, 0], 1, 'fabric');
+    B.add(cone(0.28, 0.7, 20), a, [0, 0.38, 0], [-0.12, 0, 0], 1, 'fabric');
+    B.add(cyl(0.285, 0.285, 0.09, 20), b, [0, 0.1, 0], [0, 0, 0], 1, 'fabric');
+  },
+  bow: (B, a, b) => {
+    for (const s of [-1, 1]) B.add(ball(0.17), a, [s * 0.17, 0.08, 0], [0, 0, s * 0.5], [1.2, 0.8, 0.45], 'fabric');
+    B.add(ball(0.08), b, [0, 0.08, 0.02], [0, 0, 0], 1, 'fabric');
+  },
+  brim: (B, a, b) => {
+    B.add(cyl(0.56, 0.56, 0.04, 28), a, [0, 0.02, 0], [0, 0, 0], [1, 1, 0.9], 'fabric');
+    B.add(dome(0.3), a, [0, 0.02, 0], [0, 0, 0], [1, 0.85, 1], 'fabric');
+    B.add(cyl(0.305, 0.305, 0.07), b, [0, 0.08, 0], [0, 0, 0], 1, 'fabric');
+  },
+  horns: (B, a, b) => {
+    B.add(ring(0.34, 0.025, 24), b, [0, -0.02, 0], [Math.PI / 2, 0, 0], 1, 'plastic');
+    for (const s of [-1, 1]) {
+      B.add(cone(0.08, 0.34, 8), a, [s * 0.25, 0.2, 0.02], [0, 0, -s * 0.4], 1, 'plastic');
+      B.add(ball(0.05), b, [s * 0.34, 0.37, 0.02], [0, 0, 0], 1, 'glow');
+    }
+  },
+};
+const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+for (const h of SEASON_HATS) {
+  const s = SEASONS[h.season];
+  HATS.push({
+    id: h.id, name: h.name, rarity: 'season', season: h.season, icon: h.icon,
+    how: `${MEDALS[h.tier - 1].name} medal or better in a Time Trial on ${s.tracks.map((id) => trackById(id).name).join(', ')} in ${MONTH[h.season]}`,
+    build: (B) => SEASON_SHAPES[h.shape](B, h.c1, h.c2),
+  });
+}
 
 // Boost flame colours, and the sparkles left behind while boosting.
 export const TRAILS = [
@@ -261,8 +339,8 @@ export const KINDS = [
 ];
 
 const ALL = KINDS.flatMap((k) => k.list.map((it) => ({ ...it, kind: k.id })));
-// The gumball machine and its collection count leave the League rewards out.
-const GUM = ALL.filter((it) => it.rarity !== 'league');
+// The gumball machine and its collection count leave the League, Encore and seasonal rewards out.
+const GUM = ALL.filter((it) => !['league', 'event', 'season'].includes(it.rarity));
 
 export const hatById = (id) => HATS.find((h) => h.id === id) || HATS[0];
 export const trailById = (id) => TRAILS.find((t) => t.id === id) || TRAILS[0];
@@ -317,6 +395,8 @@ export function ownedCount(c) {
 }
 
 export const COSMETIC_TOTAL = GUM.length - STARTER.length;
+// A seasonal hat is listed once won, or while its month is on. Everything else is always listed.
+export const seasonHatShown = (c, it, now = new Date()) => it.season === undefined || owns(c, it.id) || it.season === now.getUTCMonth();
 export const LEAGUE_COSMETICS = ALL.filter((it) => it.rarity === 'league');
 
 // One turn of the gumball machine. Costs a free capsule if you have one,

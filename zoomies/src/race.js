@@ -186,8 +186,19 @@ export class Race {
     if (this.mode === 'tt') {
       this.ghostKey = opts.trackDef.id + (opts.reverse ? '-r' : '');
       this.ghostRec = new GhostRecorder();
-      const g = opts.ghost || loadGhost(this.ghostKey); // a challenge link brings its own
+      // A party turn (party.js) races the earlier players' runs, each in its player's colour, and keeps no records.
+      this.party = opts.party || null;
+      this.unsaved = !!(opts.party || opts.unsaved); // party turns and Gauntlet legs keep no ghost and race none of your own
+      // The Zoomie Gauntlet (encore.js): wall hits and drone rescues add seconds; the budget of them is one life.
+      this.gauntlet = opts.gauntlet ? { ...opts.gauntlet, walls: 0, falls: 0 } : null;
+      const g = this.unsaved ? null : opts.ghost || loadGhost(this.ghostKey); // a challenge link brings its own
       if (g) this.ghost = new GhostPlayer(this.scene, g);
+      this.partyGhosts = this.party ? this.party.ghosts.map((p) => new GhostPlayer(this.scene, p.ghost, p.color)) : [];
+      if (this.party && this.party.ghosts.length) { // the quickest earlier run also drives the HUD splits
+        const best = this.party.ghosts.reduce((a, b) => (b.ghost.time < a.ghost.time ? b : a));
+        this.ghost = this.partyGhosts[this.party.ghosts.indexOf(best)];
+        this.ghostOwner = best.name;
+      }
     }
     this.items = new ItemSystem(this, !!(this.net && this.net.isGuest));
     if (this.mode === 'tt' && this.player) {
@@ -333,6 +344,7 @@ export class Race {
     this._slipstream(dt);
     this._styleChecks(dt);
     if (this.ghost) this.ghost.update(locked ? 0 : this.raceTime);
+    for (const g of this.partyGhosts || []) if (g !== this.ghost) g.update(locked ? 0 : this.raceTime);
 
     this.items.update(dt, this.session ? this.netClock : this.time);
     for (let i = this.stormQueue.length - 1; i >= 0; i--) if ((this.stormQueue[i].t -= dt) <= 0) this._zap(this.stormQueue.splice(i, 1)[0].user);
@@ -587,6 +599,7 @@ export class Race {
           break;
         case 'wall':
           if (k.isPlayer) this.lapWalls++;
+          if (k.isPlayer) this._gauntletHit('wall');
           if (k.isPlayer && this.evs && this.evs.cur && this.evs.cur.began) this.evWalls[this.evs.cur.id] = (this.evWalls[this.evs.cur.id] || 0) + 1;
           if (k.isPlayer) { a.play('wall', data); this.shake = Math.max(this.shake, Math.min(0.4, data * 0.02)); }
           this.fx.burst(k.pos.x + Math.sin(k.yaw) * 1.2, k.pos.y + 0.5, k.pos.z + Math.cos(k.yaw) * 1.2, ['#ffd23f', '#ffffff'], 6, 7, 0.3, 0.3, 14);
@@ -607,7 +620,7 @@ export class Race {
           }
           break;
         case 'fall':
-          if (k.isPlayer) { hud.toast('Oops! Back on track'); a.play('fall'); this.flash = Math.max(this.flash, 0.3); }
+          if (k.isPlayer) { hud.toast('Oops! Back on track'); a.play('fall'); this.flash = Math.max(this.flash, 0.3); this._gauntletHit('fall'); }
           break;
       }
     }
@@ -705,6 +718,22 @@ export class Race {
     c.steer += (want - c.steer) * w;
   }
 
+  // Gauntlet penalty for a wall hit or a drone rescue (not after the line). Spending the whole budget ends the run.
+  _gauntletHit(kind) {
+    const g = this.gauntlet;
+    if (!g || this.state !== 'race' || (this.player && this.player.finished) || this.results) return;
+    g[kind === 'wall' ? 'walls' : 'falls']++;
+    const used = g.carry + g.walls * g.penalty.wall + g.falls * g.penalty.fall;
+    this.app.hud.toast(`+${g.penalty[kind === 'wall' ? 'wall' : 'fall']} s · ${Math.min(used, g.budget).toFixed(0)} of ${g.budget} s penalty used`);
+    if (used >= g.budget) {
+      this.gauntletOut = true;
+      this.setState('finished');
+      this.app.input.resetButtons();
+      this.app.applyControls();
+      this._finishResults();
+    }
+  }
+
   // Time trial: how far ahead of or behind your ghost you are at each lap.
   _ghostSplit(k) {
     const sp = this.ghost && this.ghost.g.splits;
@@ -737,7 +766,8 @@ export class Race {
       const splits = k.legTimes && this.track.legs.length && this.laps === 1
         ? [...k.legTimes.map((t) => +t.toFixed(3)), +k.finishTime.toFixed(3)]
         : k.lapTimes.map((t) => +(acc += t).toFixed(3));
-      this.newGhost = this.ghostRec.save(this.ghostKey, k.finishTime, splits, k);
+      if (this.party) this.partyRun = this.ghostRec.make(k.finishTime, splits, k);
+      else if (!this.unsaved) this.newGhost = this.ghostRec.save(this.ghostKey, k.finishTime, splits, k);
     }
     this.setState('finished');
     k.ai = new AIDriver(k, this, 0.9, DIFFICULTY.normal);
@@ -1571,7 +1601,8 @@ export class Race {
 
   dispose() {
     this.tags.dispose();
-    if (this.ghost) this.ghost.dispose(this.scene);
+    for (const g of this.partyGhosts || []) g.dispose(this.scene);
+    if (this.ghost && !(this.partyGhosts || []).includes(this.ghost)) this.ghost.dispose(this.scene);
     this.world.dispose();
     this.items.dispose();
     if (this.evs) this.evs.dispose();

@@ -121,7 +121,7 @@ export function kartStats(ch, bodyId = 'classic', kit = {}) {
   const body = bodyById(bodyId);
   return statsFrom(ch.stats, body.stats, kit, body.offroad ?? 0.5);
 }
-export const bodyById = (id) => BODIES[id] || BODIES.classic;
+export const bodyById = (id) => (Object.hasOwn(BODIES, id) ? BODIES[id] : BODIES.classic); // own keys only: an id from a link or save must not reach '__proto__'
 
 // Kept for code that only needs the classic layout.
 export const WHEELS = BODIES.classic.wheels;

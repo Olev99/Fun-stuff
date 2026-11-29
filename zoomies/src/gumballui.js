@@ -1,7 +1,7 @@
 import { charById } from './characters.js';
 import { paintById, saveCareer } from './career.js';
 import { checkAchievements } from './profile.js';
-import { KINDS, RARITY, CAPSULE_PRICE, spinGumball, owns, ownedCount, COSMETIC_TOTAL, hatById, trailById, hornById, cosmeticById } from './cosmetics.js';
+import { seasonHatShown, KINDS, RARITY, CAPSULE_PRICE, spinGumball, owns, ownedCount, COSMETIC_TOTAL, hatById, trailById, hornById, cosmeticById } from './cosmetics.js';
 import { rollJackpot, JACKPOT_CHANCE } from './prizes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -88,13 +88,14 @@ export class GumballUI {
       return;
     }
     const kind = KINDS.find((k) => k.id === this.tab);
-    body.innerHTML = `<div class="cos-grid">${kind.list.map((it) => {
+    // Seasonal hats show once won, and while their month is on (cosmetics.js seasonHatShown).
+    body.innerHTML = `<div class="cos-grid">${kind.list.filter((it) => seasonHatShown(c, it)).map((it) => {
       const own = owns(c, it.id);
       const on = c[kind.slot] === it.id;
       const r = RARITY[it.rarity];
       const sw = kind.id === 'trail' && own ? `<span class="tsw">${it.cols.map((col) => `<i style="background:${col}"></i>`).join('')}</span>` : '';
       return `<button class="cos${own ? '' : ' locked'}${on ? ' on' : ''}" data-cos="${it.id}" style="--r:${r.color}">
-        <span class="ci">${own ? it.icon : '❔'}</span><span class="cn">${own ? it.name : it.rank ? `Legend Rank ${it.rank}` : r.name}</span>${sw}${on ? '<em>On</em>' : ''}</button>`;
+        <span class="ci">${own ? it.icon : '❔'}</span><span class="cn">${own ? it.name : it.how ? it.name : it.rank ? `Legend Rank ${it.rank}` : r.name}</span>${sw}${on ? '<em>On</em>' : ''}</button>`;
     }).join('')}</div>`;
   }
 
@@ -160,7 +161,7 @@ export class GumballUI {
     if (!it) return;
     if (!owns(c, id)) {
       this.app.audio.play('uiBack');
-      this._note(it.rank ? `Reach Legend Rank ${it.rank} in the Legends League` : `Win it from the Prize Machine (${RARITY[it.rarity].name})`);
+      this._note(it.how ? it.how : it.rank ? `Reach Legend Rank ${it.rank} in the Legends League` : `Win it from the Prize Machine (${RARITY[it.rarity].name})`);
       return;
     }
     const kind = KINDS.find((k) => k.id === it.kind);

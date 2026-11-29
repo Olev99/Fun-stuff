@@ -52,6 +52,7 @@
 
 import qrcode from '../vendor/qrcode.mjs';
 import { PeerTransport, LocalTransport, NetSession, makeCode } from './net.js';
+import { mergeEncore } from './encore.js';
 import { saveCareer, loadCareer, newCareer, cleanCareer, BEST_STATS } from './career.js';
 import { parseGhost, ghostJSON } from './ghost.js';
 import { saveRecords } from './settings.js';
@@ -169,6 +170,8 @@ export function mergeCareer(A, B, dev = deviceId()) {
   };
   // Mastery: the higher XP of each racer and ride; capsules already paid is the higher count.
   m.mastery = { r: maxOf(a.mastery.r, b.mastery.r), b: maxOf(a.mastery.b, b.mastery.b), capLevels: Math.max(a.mastery.capLevels, b.mastery.capLevels) };
+  // Encore goals: cups cleared in reverse are a union, the best Gauntlet time the lowest one.
+  m.encore = mergeEncore(a.encore, b.encore);
   // Make sure what you're driving is something you own.
   if (!m.racers.includes(m.racer)) m.racer = m.racers.includes('mochi') ? 'mochi' : m.racers[0];
   if (!m.bodies.includes(m.body)) m.body = m.bodies.includes('buggy') ? 'buggy' : m.bodies[0];

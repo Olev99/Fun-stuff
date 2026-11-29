@@ -1,7 +1,8 @@
 import { TRACKS } from './tracks.js';
-import { DAILY_MODS, CLASSIC_MODS, grant } from './profile.js';
+import { DAILY_MODS, grant } from './profile.js';
 import { rng } from './util.js';
 import { clockBack } from './missions.js';
+import { SEASONS, twistFor } from './seasons.js';
 
 // Weekly Cup: one special Grand Prix per ISO week (UTC), the same for everyone,
 // with one twist from the Daily list. Retry it all week; the best placing counts.
@@ -47,7 +48,7 @@ function hashStr(s) {
   return h >>> 0;
 }
 
-// Twists that work for a whole cup. The Gem Rush goal is a Daily thing, so it stays out.
+// Twists that work for a whole cup (the Gem Rush goal is a Daily thing). Every season's set (seasons.js) is drawn from these.
 export const WEEKLY_MODS = DAILY_MODS.filter((m) => !m.gems);
 const POOL = TRACKS.filter((t) => t.size !== 'Epic'); // Epic adventures are one-lap journeys, not cup tracks
 
@@ -59,15 +60,12 @@ export function weeklyFor(week = weekOf()) {
   while (picks.length < 4) picks.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
   // Mixed size: if all four match, the last one is swapped for the next track of another size.
   if (picks.every((t) => t.size === picks[0].size)) picks[3] = pool.find((t) => t.size !== picks[0].size);
-  const classic = WEEKLY_MODS.filter((m) => CLASSIC_MODS.includes(m));
-  let mod = classic[Math.floor(r() * classic.length)];
+  // The twist comes from the month's set (seasons.js): the month of the week's Thursday, the same for everyone.
+  const season = SEASONS[new Date(weekStart(week) + 3 * DAY).getUTCMonth()];
+  const mod = DAILY_MODS.find((m) => m.id === twistFor(season, hashStr(`zoomies-twist-${week}`)));
   const cls = mod.cls || ['zoom', 'zoom', 'turbo'][Math.floor(r() * 3)];
   const diff = mod.diff || (r() < 0.5 ? 'normal' : 'hard');
-  // A last roll (after every older one, so old weeks keep their cup) swaps a plain twist for Storm Week or Calm Skies.
-  // Class and difficulty stay as rolled: the weather never changes how hard the cup is.
-  const wx = r();
-  if (!mod.cls && wx < 0.3) mod = DAILY_MODS.find((m) => m.id === (wx < 0.2 ? 'storm' : 'calm'));
-  return { week, tracks: picks.map((t) => t.id), cls, diff, mod, name: `Week ${weekNum(week)} Cup` };
+  return { week, tracks: picks.map((t) => t.id), cls, diff, mod, season, name: `Week ${weekNum(week)} Cup` };
 }
 
 // This week's record; a new week starts with no placing (trophies and streak stay).

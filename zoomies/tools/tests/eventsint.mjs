@@ -106,7 +106,7 @@ const tw = await p.evaluate(async () => {
   let dailyNew = 0;
   for (let i = 0; i < 800; i++) { const d = new Date(Date.UTC(2026, 0, 1) + i * 864e5); if (['storm', 'calm'].includes(P.dailyFor(P.today(d)).mod.id)) dailyNew++; }
   out.dailyNew = dailyNew;
-  // the Weekly Cup: tracks, class and difficulty do not depend on the twist roll; the twist is a plain one, Storm Week or Calm Skies
+  // the Weekly Cup: the tracks do not depend on the twist; the twist comes from the month's set (seasons.js), which includes Storm Week and Calm Skies in some months
   const mods = {}, bad = [];
   for (let y = 2026; y < 2030; y++) for (let n = 1; n <= 52; n++) {
     const k = `${y}-W${String(n).padStart(2, '0')}`, w = W.weeklyFor(k);
@@ -122,7 +122,7 @@ console.log('twists', JSON.stringify(tw));
 check('Storm Week and Calm Skies are the last two twists, Wild and Off', tw.ids.endsWith(',storm,calm') && tw.storm === 'wild' && tw.calm === 'off', tw.ids);
 check('the Daily never rolls them', tw.dailyNew === 0);
 check('the Weekly rolls both, with an ordinary class and difficulty', tw.mods.storm >= 10 && tw.mods.calm >= 5 && tw.bad.length === 0, JSON.stringify(tw.mods));
-check('next weeks pinned (old weeks keep their cup)', tw.next.join('|') === 'W44 storm zoom/hard cloud,candy,hollow,moon|W45 calm zoom/hard hollow,sprout,gear,downs|W46 pure zoom/normal neon,gear,sprout,candy|W47 bombs zoom/hard blossom,downs,neon,glacier', tw.next.join('|'));
+check('next weeks pinned (the tracks of old weeks stay; the twist is now the month\'s, see seasons.js)', tw.next.join('|') === 'W44 pure turbo/hard cloud,candy,hollow,moon|W45 turbo turbo/hard hollow,sprout,gear,downs|W46 bombs zoom/normal neon,gear,sprout,candy|W47 ice zoom/normal blossom,downs,neon,glacier', tw.next.join('|'));
 
 // ---------------- 4. hostile saves, merging, trophies ----------------
 const sv = await p.evaluate(async () => {
@@ -271,8 +271,8 @@ check('a cup: every race has its own seed, the same on a replay', run.cup0.mode 
 check('Driving School, Time Trial and the Daily stay calm even with the setting on Wild', run.school === 'none' && run.tt === 'none' && run.daily === 'none');
 check('Quick Race follows the setting; Storm Week makes it Wild and Calm Skies makes it Off', run.quickNormal === 'normal' && run.stormTwist === 'wild' && run.calmTwist === 'none', `${run.quickNormal} ${run.stormTwist} ${run.calmTwist}`);
 
-// ---------------- 6. Weekly Cup in Storm Week (fixed to W44) ----------------
-await boot(storyDone(), '2026-10-27T10:00:00Z');
+// ---------------- 6. Weekly Cup in Storm Week (fixed to W42) ----------------
+await boot(storyDone(), '2026-10-14T10:00:00Z');
 const wk = await p.evaluate(async () => {
   const app = window.zoomies;
   const W = await import('./src/weekly.js');
@@ -285,7 +285,7 @@ const wk = await p.evaluate(async () => {
   return { week: w.week, mod: w.mod.id, cls: w.cls, diff: w.diff, c0, c2, e0: P.evSeedOf(`weekly#${w.week}#0`), e2: P.evSeedOf(`weekly#${w.week}#2`), ev: app.race.evs ? 'events' : 'none' };
 });
 console.log('weekly', JSON.stringify(wk));
-check('Storm Week: the cup runs with Wild events, per-race seeds, its own class and difficulty', wk.week === '2026-W44' && wk.mod === 'storm' && wk.c0.mods === 'storm' && wk.c0.cls === wk.cls && wk.c0.diff === wk.diff && wk.c0.seed === wk.e0 && wk.c2.seed === wk.e2, JSON.stringify(wk));
+check('Storm Week: the cup runs with Wild events, per-race seeds, its own class and difficulty', wk.week === '2026-W42' && wk.mod === 'storm' && wk.c0.mods === 'storm' && wk.c0.cls === wk.cls && wk.c0.diff === wk.diff && wk.c0.seed === wk.e0 && wk.c2.seed === wk.e2, JSON.stringify(wk));
 
 // ---------------- 7. screenshots ----------------
 await p.evaluate(() => document.querySelector('[data-go="weekly"]').click());

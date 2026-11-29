@@ -78,6 +78,11 @@ export class GhostRecorder {
     this.buf.push(clamp16(k.pos.x * POS), clamp16(k.pos.y * POS), clamp16(k.pos.z * POS), clamp16(wrap(k.yaw + k.visualYaw) * YAW));
   }
 
+  // This run as a ghost object, without saving it anywhere (the pass-and-play party keeps its runs in memory).
+  make(time, splits, kart) {
+    return parseGhost(JSON.stringify({ time, splits, char: kart.ch.id, body: kart.bodyDef.id, paint: kart.paint || null, hat: (kart.look && kart.look.hat) || null, data: toB64(new Int16Array(this.buf)) }));
+  }
+
   // Keep this run if it beats the saved ghost. Returns true when saved.
   save(key, time, splits, kart) {
     const old = loadGhost(key);
@@ -89,13 +94,13 @@ export class GhostRecorder {
 
 // The replayed kart: a translucent copy of the recorded kart.
 export class GhostPlayer {
-  constructor(scene, g) {
+  constructor(scene, g, tint = '#bfeaff') {
     this.g = g;
     this.n = g.samples.length / 4;
     const ch = charById(g.char);
     const body = bodyById(g.body);
     const geo = kartGeometry(ch, { body: body.id, paint: g.paint, hat: typeof g.hat === 'string' ? hatById(g.hat).id : null });
-    this.mat = pbrMat({ color: '#bfeaff', transparent: true, opacity: 0.42, depthWrite: false });
+    this.mat = pbrMat({ color: tint, transparent: true, opacity: 0.42, depthWrite: false });
     this.root = new THREE.Group();
     this.root.add(new THREE.Mesh(geo.chassis, this.mat));
     const drv = new THREE.Mesh(geo.driver, this.mat);

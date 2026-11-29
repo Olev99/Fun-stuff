@@ -15,7 +15,7 @@ import { lookOf, cleanLook } from './cosmetics.js';
 import { BODIES, bodyLocked } from './karts.js';
 import { levelOf, awardRace, grant, checkAchievements, addStat, addToSet, dailyFor, completeDaily, evSeedOf } from './profile.js';
 import { weeklyFor, weeklyFinish, weekNum } from './weekly.js';
-import { medalAward, medalTier, nextMedal, MEDALS } from './medals.js';
+import { medalAward, medalTier, nextMedal, medalTimes, MEDALS } from './medals.js';
 import { encodeChallenge, challengeUrl, decodeChallenge, hasChallenge, challengeText } from './ghostlink.js';
 import { loadGhost } from './ghost.js';
 import { saveCup, loadCup, clearCup } from './cupsave.js';
@@ -38,6 +38,11 @@ import {
 import { kitOf } from './workshop.js';
 import { moveFocus, nudge } from './padnav.js';
 import { cleanRules, lapsXp } from './custom.js';
+import { Party } from './party.js';
+import { Friends } from './friends.js';
+import { EncoreUI } from './encoreui.js';
+import { SeasonUI } from './seasonui.js';
+import { seasonAward } from './seasons.js';
 
 const POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
 
@@ -116,6 +121,10 @@ class App {
     this.hud = new HUD(this);
     this.ui = new UI(this);
     this.careerUI = new CareerUI(this, this.ui);
+    this.party = new Party(this);
+    this.friends = new Friends(this);
+    this.encoreUI = new EncoreUI(this);
+    this.seasonUI = new SeasonUI(this);
     this.gumballUI = new GumballUI(this);
     this.coach = new Coach(this);
     // A phone can be the steering wheel for a computer (see wheel.js).
@@ -319,6 +328,8 @@ class App {
     this.gp = null;
     this.careerRun = null;
     this.dailyRun = null;
+    this.party.run = null;
+    this.encoreUI.run = null;
     this.audio.stopEngine();
     this.audio.setTempo(1);
     this.hud.show(false);
@@ -392,6 +403,7 @@ class App {
 
   startFromMenu(mode, resume = null) {
     const s = this.settings;
+    if (mode === 'party') { this.party.begin(); return; }
     if (mode === 'gp') {
       const cup = CUPS.find((c) => c.id === (resume ? resume.id : s.cup)) || CUPS[0];
       this.careerRun = null;
@@ -416,6 +428,19 @@ class App {
         laps: ru.laps, itemSet: ru.items, evMode: ru.ev || undefined, xpScale: lapsXp(ru.laps, trackById(s.track).laps),
       });
     }
+  }
+
+  // Encore (encore.js): a cup raced in reverse. Not saved for "Resume cup"; a podium finish clears it.
+  startEncoreCup(cupId) {
+    const base = CUPS.find((c) => c.id === cupId && !c.reverse);
+    if (!base) return;
+    const s = this.settings;
+    this.careerRun = null;
+    this.dailyRun = null;
+    const cup = { ...base, id: `rev-${base.id}`, name: `${base.name} (reverse)`, reverse: true };
+    this.gp = { cup, tracks: cup.tracks, reverse: true, index: 0, points: {}, speedClass: s.speedClass, player: this.menuChar(), extra: { playerLoadout: this.menuLoadout(true) }, encore: base.id };
+    this._gpField(this.gp);
+    this.startGPRace();
   }
 
   // The racer picked on the racer screen, if unlocked (else Mochi).
@@ -482,9 +507,9 @@ class App {
       mode: cfg.mode, trackDef, reverse: cfg.reverse, player: cfg.player, grid, speedClass: cfg.mode === 'tt' && !cfg.careerEv ? 'zoom' : cfg.speedClass, // free Time Trial is always Zoom: fair records
       difficulty: cfg.difficulty || this.settings.difficulty, laps: cfg.laps || trackById(cfg.trackId).laps || 3, itemSet: cfg.itemSet, xpScale: cfg.xpScale,
       loadouts, playerLoadout: cfg.playerLoadout, careerEv: cfg.careerEv || null, mods: cfg.mods || null, dailyEv: cfg.dailyEv || null,
-      look: lookOf(this.career), ghost: cfg.ghost || null, evMode, evSeed,
+      look: cfg.look || lookOf(this.career), ghost: cfg.ghost || null, evMode, evSeed, party: cfg.party || null, unsaved: !!cfg.unsaved, gauntlet: cfg.gauntlet || null,
     });
-    this.race.ghostOwner = cfg.ghost && this.challenge ? this.challenge.name : null; // whose ghost a challenge link brought
+    if (!cfg.party) this.race.ghostOwner = cfg.ghost && this.challenge ? this.challenge.name : null; // whose ghost a challenge link brought
     this.race.setSize(this.w, this.h, this.pr);
     this.view = this.race;
     this.ui.hideAll();
@@ -528,7 +553,7 @@ class App {
   pause() {
     const r = this.race;
     if (!r || r.mode === 'demo' || this.paused || !['intro', 'countdown', 'race', 'wait'].includes(r.state)) return;
-    document.querySelector('#scr-pause [data-go="restart"]').hidden = r.mode === 'mp';
+    document.querySelector('#scr-pause [data-go="restart"]').hidden = r.mode === 'mp' || !!r.gauntlet; // the Gauntlet is one life: no do-over of a leg
     document.querySelector('#scr-pause [data-go="rescue"]').hidden = r.state !== 'race' || !r.player || r.player.finished;
     document.querySelector('#scr-pause [data-go="photo"]').hidden = r.mode === 'mp' || !!this.session; // photo mode is single player only
     document.querySelector('#scr-pause [data-go="quit"]').textContent = this.careerRun ? 'Quit to career' : 'Quit to menu';
@@ -602,6 +627,8 @@ class App {
   // ---------------- results ----------------
   onRaceComplete(race, rows, afterPodium = false) {
     if (this.schoolRun) { this.onSchoolComplete(); return; }
+    if (race.gauntlet) { this.audio.stopEngine(); this.menuOpen = false; this.applyControls(); this.hud.show(false); this.encoreUI.legDone(race, rows); return; }
+    if (race.party) { this.audio.stopEngine(); this.menuOpen = false; this.applyControls(); this.hud.show(false); this.party.finished(race, rows); return; }
     // Races (not time trials or Grand Prix legs) end on the podium first.
     if (!afterPodium && race.mode !== 'tt' && race.mode !== 'demo' && !this.gp && race.state !== 'podium') {
       this.audio.stopEngine();
@@ -665,19 +692,23 @@ class App {
       const bestLap = Math.min(...(me.lapTimes.length ? me.lapTimes : [Infinity]));
       const newBest = !rec.tt || total < rec.tt;
       // Medals come from the best time, so a tier pays its XP once: when the old best was below it.
-      const medal = newBest && !race.track.reverse ? medalAward(race.trackDef.id, rec.tt, total) : null;
+      const rev = race.track.reverse, hasMedals = !!medalTimes(race.trackDef.id, rev); // reverse laps have their own targets (medals.js REF_REV); the Epic adventures have none reversed
+      const medal = newBest && hasMedals ? medalAward(race.trackDef.id, rec.tt, total, rev) : null;
       if (newBest) rec.tt = total;
       if (!rec.lap || bestLap < rec.lap) rec.lap = bestLap;
       this.records[key] = rec;
       saveRecords(this.records);
       if (newBest) addStat(this.career, 'tt');
       if (race.newGhost && race.ghost) addStat(this.career, 'ghosts');
-      const rw = this.profileAward(race, me, { record: newBest, xpBonus: medal ? medal.xp : 0, medal });
-      const tier = race.track.reverse ? 0 : medalTier(race.trackDef.id, rec.tt), nx = race.track.reverse ? null : nextMedal(race.trackDef.id, rec.tt);
+      // This month's seasonal hats (seasons.js): a featured track's medal time in a forward Time Trial run, even if it is no personal best.
+      const hats = !rev ? seasonAward(this.career, race.trackDef.id, total) : [];
+      const rw = this.profileAward(race, me, { record: newBest, xpBonus: medal ? medal.xp : 0, medal })
+        + hats.map((h) => `<div class="rw-ach">${h.icon} New seasonal hat: <b>${h.name}</b> <span>wear it in the Prize Machine</span></div>`).join('');
+      const tier = hasMedals ? medalTier(race.trackDef.id, rec.tt, rev) : 0, nx = hasMedals ? nextMedal(race.trackDef.id, rec.tt, rev) : null;
       const gt = race.ghost && race.ghost.g.time, gd = gt ? total - gt : 0;
       const gname = race.ghostOwner ? `${race.ghostOwner}'s ghost` : 'your ghost';
       const ghostLine = gt ? `<div class="medal-line">👻 ${gd < 0 ? `You beat ${gname} by <b>${(-gd).toFixed(2)} s</b>` : `Ghost wins by <b>${gd.toFixed(2)} s</b>${race.ghostOwner ? ` (${race.ghostOwner}'s)` : ''}`}</div>` : '';
-      const medalLine = race.track.reverse ? '' : `<div class="medal-line">${tier ? `${MEDALS[tier - 1].icon} <b>${MEDALS[tier - 1].name}</b>` : 'No medal yet'}${nx ? ` · next medal ${nx.medal.icon} ${nx.medal.name} in <b>${nx.gap.toFixed(2)}s</b> (${fmtTime(nx.target)})` : ' · every medal won!'}</div>`;
+      const medalLine = !hasMedals ? '' : `<div class="medal-line">${rev ? '⟲ Reverse: ' : ''}${tier ? `${MEDALS[tier - 1].icon} <b>${MEDALS[tier - 1].name}</b>` : 'No medal yet'}${nx ? ` · next medal ${nx.medal.icon} ${nx.medal.name} in <b>${nx.gap.toFixed(2)}s</b> (${fmtTime(nx.target)})` : ' · every medal won!'}</div>`;
       ui.results({
         title: newBest ? 'New record!' : 'Time trial',
         sub: race.trackDef.name,
@@ -698,7 +729,7 @@ class App {
       const last = gp.index >= gp.tracks.length - 1;
       if (me.place === 1) gp.wins = (gp.wins || 0) + 1;
       gp.gems = (gp.gems || 0) + (race.player.gemsGot || 0);
-      saveCup(gp, this.careerRun && this.careerRun.attempt); // before the XP, so a reload never pays a race twice
+      if (!gp.encore) saveCup(gp, this.careerRun && this.careerRun.attempt); // before the XP, so a reload never pays a race twice
       const quit = gp.careerEv ? 'career' : 'menu';
       // Career cups pay out at the end; their races only give XP.
       const rw = this.profileAward(race, me, gp.careerEv ? { coins: 0 } : {});
@@ -739,6 +770,7 @@ class App {
       racer: race.player && race.player.ch.id, body: race.player && race.player.bodyDef && race.player.bodyDef.id,
       bike: !!(race.player && race.player.bodyDef && race.player.bodyDef.kind === 'bike'), battle: !!race.battle, pops: race.battle ? (me && me.hits) || 0 : 0, ...extra,
     });
+    this.lastAward = sum;
     return this.rewardsFinish(sum);
   }
 
@@ -859,18 +891,21 @@ class App {
     }
     const msg = me.place === 1 ? `You won the <em>${gp.cup.name}</em>!` : `You finished <em>${me.place}${ordinal(me.place).toLowerCase()}</em> overall`;
     this.audio.play(me.place <= 3 ? 'finish' : 'lose');
-    if (me.place === 1) addToSet(this.career, 'cups', gp.cup.id);
-    const rw = this.rewardsFinish(grant(this.career, 0, me.place <= 3 ? 150 : 50), [`Cup XP for ${me.place}${ordinal(me.place).toLowerCase()} place`]);
+    if (me.place === 1 && !gp.encore) addToSet(this.career, 'cups', gp.cup.id);
+    const enc = gp.encore ? this.encoreUI.cupDone(gp, me) : []; // a reverse cup (Encore) may be cleared
+    const rw = this.rewardsFinish(grant(this.career, 0, me.place <= 3 ? 150 : 50), [`Cup XP for ${me.place}${ordinal(me.place).toLowerCase()} place`, ...enc]);
     this.ui.results({
       title: 'Final standings',
       sub: gp.cup.name,
       html: `${rw}<div class="trophy">${trophy}</div><div class="big-msg" style="margin:4px 0 10px">${msg}</div>
         <div class="results">${table.map((r) => this.ui.row(r, `<span></span><span class="pts">${r.pts}</span>`)).join('')}</div>`,
-      buttons: [['menu', 'Menu', 'ghost small'], ['again', 'Play again', 'hot']],
+      buttons: [gp.encore ? ['enc:hub', 'Encore', 'ghost small'] : ['menu', 'Menu', 'ghost small'], ['again', 'Play again', 'hot']],
     });
   }
 
   onResultsAction(action) {
+    if (action.startsWith('enc:')) { this.encoreUI.action(action.slice(4)); return; }
+    if (action.startsWith('season:')) { this.seasonUI.action(action.slice(7)); return; }
     switch (action) {
       case 'career':
         if (this.gp) clearCup();
@@ -907,6 +942,9 @@ class App {
       case 'challenge':
         this.shareChallenge();
         break;
+      case 'pgo': case 'prematch': case 'pnew': case 'pquit':
+        this.party.resultsAction(action);
+        break;
       case 'tracks':
         this.ui.mode = this.lastCfg.mode;
         this.ui.trackSelect();
@@ -923,6 +961,7 @@ class App {
         this.showGPFinal();
         break;
       case 'again': {
+        if (this.gp.encore) { this.startEncoreCup(this.gp.encore); break; }
         if (this.gp.weekly) { this.startWeekly(); break; }
         const cup = this.gp.cup;
         this.settings.cup = cup.id;
@@ -934,15 +973,20 @@ class App {
 
   // ---------------- beat-my-ghost links ----------------
   // Share your saved ghost for the track just raced as a link (see ghostlink.js).
-  async shareChallenge() {
+  shareChallenge() {
     const cfg = this.lastCfg;
-    const say = (t) => { const m = $('chal-msg'); if (m) m.textContent = t; };
     if (!cfg || cfg.mode !== 'tt') return;
     const g = loadGhost(cfg.trackId + (cfg.reverse ? '-r' : ''));
-    const frag = g && await encodeChallenge({ trackId: cfg.trackId, reverse: !!cfg.reverse, name: this.settings.name, speedClass: cfg.speedClass }, g);
+    return this.shareGhost({ trackId: cfg.trackId, reverse: !!cfg.reverse, speedClass: cfg.speedClass, text: g ? `Beat my ${fmtTime(g.time).replace(/^0:/, '')} on ${trackById(cfg.trackId).name} in Zoomies!` : '' });
+  }
+
+  // The share flow for a ghost link, used by "Challenge a friend" and the Friends board's Reply.
+  // `say` shows the outcome (the results screen's line by default).
+  async shareGhost({ trackId, reverse, speedClass, text, say = (t) => { const m = $('chal-msg'); if (m) m.textContent = t; } }) {
+    const g = loadGhost(trackId + (reverse ? '-r' : ''));
+    const frag = g && await encodeChallenge({ trackId, reverse, name: this.settings.name, speedClass }, g);
     if (!frag) { say('Could not make a link for this ghost.'); return; }
     const url = challengeUrl(frag);
-    const text = `Beat my ${fmtTime(g.time).replace(/^0:/, '')} on ${trackById(cfg.trackId).name} in Zoomies!`;
     try {
       if (navigator.share) {
         await navigator.share({ title: 'Zoomies! Kart Chaos', text, url });
@@ -956,7 +1000,7 @@ class App {
       await navigator.clipboard.writeText(`${text} ${url}`);
       say('Link copied! Paste it to a friend.');
     } catch (e) {
-      const m = $('chal-msg');
+      const m = $('friends-msg').offsetParent ? $('friends-msg') : $('chal-msg');
       if (m) {
         m.textContent = 'Copy this link: ';
         const inp = document.createElement('input');
@@ -977,6 +1021,7 @@ class App {
     const c = await decodeChallenge(hash);
     if (!c) { this.hud.toast('That challenge link is not valid'); return; }
     this.challenge = c;
+    this.friends.receive(c, hash.replace(/^#/, '')); // onto the Friends board
     this.ui.challengeCard(c, challengeText(c));
   }
 

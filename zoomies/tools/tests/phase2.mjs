@@ -259,7 +259,7 @@ const link = await p.evaluate(async () => {
   await tryIt('truncated', '#' + frag.slice(0, Math.floor(frag.length / 2)));
   await tryIt('bomb', '#ch=' + b64u(await gz(new Uint8Array(40 * 1024 * 1024))));
   await tryIt('corrupt crc', '#' + frag.slice(0, -6) + (frag.slice(-6) === 'AAAAAA' ? 'BBBBBB' : 'AAAAAA'));
-  const wrongTrack = (k, extra = {}) => ({ k, r: 0, t: 80, c: 'mochi', b: 'classic', ...extra });
+  const wrongTrack = (k, extra = {}) => ({ k, r: 0, t: +g.time.toFixed(2), c: 'mochi', b: 'classic', ...extra }); // the claimed time must fit the samples (ghostlink.js)
   // a valid body with a bad header
   const gunz = async (u8) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   const unb64u = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (t.length % 4)) % 4)), (c) => c.charCodeAt(0));
