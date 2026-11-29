@@ -2,6 +2,16 @@
 
 Goal: the most fun and most "one more race" kart racer you can play in a browser, and one you could sell. Original in every name, item and character.
 
+## Where it stands (November 2026)
+
+Phases 0-4 below are built (they are kept as written, as the record of why). The November review (`docs/REVIEW_2026-11.md`) then added, in fix waves 1-6:
+- **Rules and resilience:** the economy fixes, a per-device sync ledger, online hardening (message pieces, unordered fast channel, trust checks), a crash screen, resumable cups, backup reminders and Restore on the first screen.
+- **Player experience:** a menu that works with a controller d-pad, stick or arrow keys; Recalibrate tilt; text size, left-handed layout and drift pips; an invite link and Race again online; Help for all 22 items.
+- **Missing features from the review:** Party (pass-and-play for 2-4 on one device), the Friends board of challenge links, incoming-attack warnings at the screen edge, custom rules for Quick Race and the lobby, photo mode, Encore after the League (Reverse Cups, the Zoomie Gauntlet, reverse medals) and Seasons by date (monthly themes, Weekly twist sets, seasonal hats).
+- **Performance and tests:** render targets allocated once with the viewport scaled for dynamic resolution, phone Auto at MSAA 2 and up to 2.0x, shader precompile, modulepreload, lazy portraits; a CI workflow (stamp check, node tier, lint, quick suite) and real assertions in the suites.
+
+Still open: real-device testing and tuning (frame rate, tilt, online between phones, iOS offline and install), a TURN server or own broker for carrier networks, replay of the last race and translation.
+
 ## What the research says (kart racers that keep players)
 
 1. **Feel first.** Controls, drift and boost have to feel good in the first 30 seconds. We have this; keep protecting it (frame rate, tilt feel).
@@ -16,7 +26,7 @@ Goal: the most fun and most "one more race" kart racer you can play in a browser
 
 ## Phases
 
-### Phase 0: bugs and battle length (now)
+### Phase 0: bugs and battle length (done)
 - Computer drivers use the two shortcuts they miss (Dune Surf, Snowmobile Trail).
 - Online ram glitch: a ram must never give the rammer a balloon without the victim losing one.
 - Battles: 4 balloons to start, and a knocked-out racer comes back once after a short wait with a fresh balloon, so nobody sits out.

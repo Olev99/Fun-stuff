@@ -2,6 +2,8 @@
 
 Design goals: you start slow in a bad kart; as you progress you must **choose** what to upgrade; the story makes you want the next chapter. Everything original.
 
+**Status (November 2026):** built as specified, and the "coming soon" post-game hook became the **Legends League** (3 seasons, 18 events, Legend Rank 1-10, the Gramps duel; `src/league.js`). After the League, **Encore** adds Reverse Cups, the Zoomie Gauntlet and reverse-track medals (`src/encore.js`). The prologue is now a short scrapyard line that goes straight into the first race (five taps from the title); the chapter intro moved to the hub. The spec below is kept as written; `zoomies/README.md` describes what the game does today.
+
 ## 1. Story
 
 Existing: Gramps Gearbox (mentor), Mic the Announcer, a rival per chapter (Hopper, Zorp, Pip, Ember, ...), 7 chapters, the Golden Wheel final.
