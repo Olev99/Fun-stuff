@@ -186,8 +186,16 @@ export class Race {
     if (this.mode === 'tt') {
       this.ghostKey = opts.trackDef.id + (opts.reverse ? '-r' : '');
       this.ghostRec = new GhostRecorder();
-      const g = opts.ghost || loadGhost(this.ghostKey); // a challenge link brings its own
+      // A party turn (party.js) races the earlier players' runs, each in its player's colour, and keeps no records.
+      this.party = opts.party || null;
+      const g = this.party ? null : opts.ghost || loadGhost(this.ghostKey); // a challenge link brings its own
       if (g) this.ghost = new GhostPlayer(this.scene, g);
+      this.partyGhosts = this.party ? this.party.ghosts.map((p) => new GhostPlayer(this.scene, p.ghost, p.color)) : [];
+      if (this.party && this.party.ghosts.length) { // the quickest earlier run also drives the HUD splits
+        const best = this.party.ghosts.reduce((a, b) => (b.ghost.time < a.ghost.time ? b : a));
+        this.ghost = this.partyGhosts[this.party.ghosts.indexOf(best)];
+        this.ghostOwner = best.name;
+      }
     }
     this.items = new ItemSystem(this, !!(this.net && this.net.isGuest));
     if (this.mode === 'tt' && this.player) {
@@ -333,6 +341,7 @@ export class Race {
     this._slipstream(dt);
     this._styleChecks(dt);
     if (this.ghost) this.ghost.update(locked ? 0 : this.raceTime);
+    for (const g of this.partyGhosts || []) if (g !== this.ghost) g.update(locked ? 0 : this.raceTime);
 
     this.items.update(dt, this.session ? this.netClock : this.time);
     for (let i = this.stormQueue.length - 1; i >= 0; i--) if ((this.stormQueue[i].t -= dt) <= 0) this._zap(this.stormQueue.splice(i, 1)[0].user);
@@ -737,7 +746,8 @@ export class Race {
       const splits = k.legTimes && this.track.legs.length && this.laps === 1
         ? [...k.legTimes.map((t) => +t.toFixed(3)), +k.finishTime.toFixed(3)]
         : k.lapTimes.map((t) => +(acc += t).toFixed(3));
-      this.newGhost = this.ghostRec.save(this.ghostKey, k.finishTime, splits, k);
+      if (this.party) this.partyRun = this.ghostRec.make(k.finishTime, splits, k);
+      else this.newGhost = this.ghostRec.save(this.ghostKey, k.finishTime, splits, k);
     }
     this.setState('finished');
     k.ai = new AIDriver(k, this, 0.9, DIFFICULTY.normal);
@@ -1571,7 +1581,8 @@ export class Race {
 
   dispose() {
     this.tags.dispose();
-    if (this.ghost) this.ghost.dispose(this.scene);
+    for (const g of this.partyGhosts || []) g.dispose(this.scene);
+    if (this.ghost && !(this.partyGhosts || []).includes(this.ghost)) this.ghost.dispose(this.scene);
     this.world.dispose();
     this.items.dispose();
     if (this.evs) this.evs.dispose();

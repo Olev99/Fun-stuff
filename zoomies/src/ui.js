@@ -92,6 +92,7 @@ export class UI {
         else if (action === 'about' || action === 'restore') app.safeUI.open(action);
         else if (action === 'story') app.startIntro();
         else if (action === 'resume') app.resumeCup();
+        else if (action === 'party') app.party.open();
         else { this.mode = action; this.charSelect(); }
         break;
       case 'char':
@@ -109,8 +110,11 @@ export class UI {
       case 'lobby':
         app.onLobbyAction(action);
         break;
+      case 'party':
+        app.party.action(action);
+        break;
       case 'track':
-        if (action === 'back') this.charSelect();
+        if (action === 'back') (this.mode === 'party' ? app.party.open() : this.charSelect());
         else app.startFromMenu(this.mode);
         break;
       case 'settings':
@@ -640,10 +644,12 @@ export class UI {
     $('reverse-wrap').hidden = gp || battle;
     $('rules-btn').hidden = this.mode !== 'quick';
     this._rulesPanel(false);
-    $('class-seg').hidden = this.mode === 'tt';
-    $('diff-seg').hidden = this.mode === 'tt';
+    const solo = this.mode === 'tt' || this.mode === 'party'; // Time-Trial-style runs: fixed speed class, no computer racers
+    $('class-seg').hidden = solo;
+    $('diff-seg').hidden = solo;
+    document.querySelector('#scr-track [data-go="race"]').textContent = this.mode === 'party' ? 'Start party' : 'Race!';
     $('reverse').checked = !!this.app.settings.reverse;
-    $('ws-line').textContent = this.mode === 'tt' ? 'Time Trial always runs at Zoom speed, with stock stats and no track events, so records and medals stay fair' : this.app.workshopOn() ? 'Workshop parts: on' : 'Workshop parts: off (Settings)';
+    $('ws-line').textContent = this.mode === 'party' ? 'Party runs: Zoom speed, the same plain kart for everyone, no events. Nothing is saved' : this.mode === 'tt' ? 'Time Trial always runs at Zoom speed, with stock stats and no track events, so records and medals stay fair' : this.app.workshopOn() ? 'Workshop parts: on' : 'Workshop parts: off (Settings)';
     this._syncClass();
     this._renderTrackCards();
     this.show('track');
@@ -661,7 +667,7 @@ export class UI {
   _evLine(ids) {
     const defs = evDefs(ids);
     if (!defs.length) return '';
-    if (this.mode === 'tt') return '<span class="tb evc">⛈ No events in Time Trial: records stay fair</span>';
+    if (this.mode === 'tt' || this.mode === 'party') return `<span class="tb evc">⛈ No events in ${this.mode === 'tt' ? 'Time Trial: records stay fair' : 'a party: every run is the same'}</span>`;
     const mode = (this.mode === 'quick' && cleanRules(this.app.settings.rules).ev) || this.app.settings.trackEvents || 'normal';
     return `<span class="tb evc${mode === 'wild' ? ' wild' : ''}">${esc(evChip(ids, mode))}</span>`;
   }

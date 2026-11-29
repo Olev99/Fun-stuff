@@ -38,6 +38,7 @@ import {
 import { kitOf } from './workshop.js';
 import { moveFocus, nudge } from './padnav.js';
 import { cleanRules, lapsXp } from './custom.js';
+import { Party } from './party.js';
 
 const POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
 
@@ -116,6 +117,7 @@ class App {
     this.hud = new HUD(this);
     this.ui = new UI(this);
     this.careerUI = new CareerUI(this, this.ui);
+    this.party = new Party(this);
     this.gumballUI = new GumballUI(this);
     this.coach = new Coach(this);
     // A phone can be the steering wheel for a computer (see wheel.js).
@@ -319,6 +321,7 @@ class App {
     this.gp = null;
     this.careerRun = null;
     this.dailyRun = null;
+    this.party.run = null;
     this.audio.stopEngine();
     this.audio.setTempo(1);
     this.hud.show(false);
@@ -392,6 +395,7 @@ class App {
 
   startFromMenu(mode, resume = null) {
     const s = this.settings;
+    if (mode === 'party') { this.party.begin(); return; }
     if (mode === 'gp') {
       const cup = CUPS.find((c) => c.id === (resume ? resume.id : s.cup)) || CUPS[0];
       this.careerRun = null;
@@ -482,9 +486,9 @@ class App {
       mode: cfg.mode, trackDef, reverse: cfg.reverse, player: cfg.player, grid, speedClass: cfg.mode === 'tt' && !cfg.careerEv ? 'zoom' : cfg.speedClass, // free Time Trial is always Zoom: fair records
       difficulty: cfg.difficulty || this.settings.difficulty, laps: cfg.laps || trackById(cfg.trackId).laps || 3, itemSet: cfg.itemSet, xpScale: cfg.xpScale,
       loadouts, playerLoadout: cfg.playerLoadout, careerEv: cfg.careerEv || null, mods: cfg.mods || null, dailyEv: cfg.dailyEv || null,
-      look: lookOf(this.career), ghost: cfg.ghost || null, evMode, evSeed,
+      look: cfg.look || lookOf(this.career), ghost: cfg.ghost || null, evMode, evSeed, party: cfg.party || null,
     });
-    this.race.ghostOwner = cfg.ghost && this.challenge ? this.challenge.name : null; // whose ghost a challenge link brought
+    if (!cfg.party) this.race.ghostOwner = cfg.ghost && this.challenge ? this.challenge.name : null; // whose ghost a challenge link brought
     this.race.setSize(this.w, this.h, this.pr);
     this.view = this.race;
     this.ui.hideAll();
@@ -602,6 +606,7 @@ class App {
   // ---------------- results ----------------
   onRaceComplete(race, rows, afterPodium = false) {
     if (this.schoolRun) { this.onSchoolComplete(); return; }
+    if (race.party) { this.audio.stopEngine(); this.menuOpen = false; this.applyControls(); this.hud.show(false); this.party.finished(race, rows); return; }
     // Races (not time trials or Grand Prix legs) end on the podium first.
     if (!afterPodium && race.mode !== 'tt' && race.mode !== 'demo' && !this.gp && race.state !== 'podium') {
       this.audio.stopEngine();
@@ -739,6 +744,7 @@ class App {
       racer: race.player && race.player.ch.id, body: race.player && race.player.bodyDef && race.player.bodyDef.id,
       bike: !!(race.player && race.player.bodyDef && race.player.bodyDef.kind === 'bike'), battle: !!race.battle, pops: race.battle ? (me && me.hits) || 0 : 0, ...extra,
     });
+    this.lastAward = sum;
     return this.rewardsFinish(sum);
   }
 
@@ -906,6 +912,9 @@ class App {
         break;
       case 'challenge':
         this.shareChallenge();
+        break;
+      case 'pgo': case 'prematch': case 'pnew': case 'pquit':
+        this.party.resultsAction(action);
         break;
       case 'tracks':
         this.ui.mode = this.lastCfg.mode;

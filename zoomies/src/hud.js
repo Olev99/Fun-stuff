@@ -92,7 +92,8 @@ export class HUD {
     if (race.battle) this.hint('Pop everyone else\'s balloons! Ram a rival with a 🌶️ Chili Boost to steal one. Lose them all and you get one comeback.', 6);
     else if (this.app.schoolRun || (race.careerEv && race.careerEv.tutorial)) this.hint('Gas is automatic. Just steer!', 4);
     else if (race.mode !== 'demo') this.hint(this.controlsHint(), 5.5);
-    if (race.ghost) this.hint(`👻 Race your ghost: best ${fmtTime(race.ghost.g.time)}`, 5);
+    if (race.party) this.hint(`${race.party.name}, you're up! ${race.ghost ? `Beat ${race.ghostOwner}'s ${fmtTime(race.ghost.g.time)}` : 'Set the first time'}`, 5);
+    else if (race.ghost) this.hint(`👻 Race your ghost: best ${fmtTime(race.ghost.g.time)}`, 5);
   }
 
   // The podium banner. top: up to 3 result rows, or null to hide it.
@@ -130,7 +131,7 @@ export class HUD {
     const ev = race.careerEv;
     const dv = race.dailyEv;
     const gw = this.app.gp && this.app.gp.weekly;
-    const cls = dv ? `Daily challenge · ${dv.mod.icon} ${dv.mod.name}` : gw ? `Weekly Cup · ${gw.mod.icon} ${gw.mod.name}` : ev ? ev.title : race.mode === 'tt' ? 'Time Trial' : race.battle ? '🎈 Balloon Battle' : `${race.speedClass.name} class`;
+    const cls = dv ? `Daily challenge · ${dv.mod.icon} ${dv.mod.name}` : gw ? `Weekly Cup · ${gw.mod.icon} ${gw.mod.name}` : ev ? ev.title : race.party ? `🎉 Party · ${race.party.name}` : race.mode === 'tt' ? 'Time Trial' : race.battle ? '🎈 Balloon Battle' : `${race.speedClass.name} class`;
     const extra = this.app.gp ? ` · Race ${this.app.gp.index + 1} of ${this.app.gp.tracks.length}` : '';
     this.trackName.innerHTML = `<small>${cls}${extra}</small>${race.trackDef.name}${race.track.reverse ? ' ⟲' : ''}`;
     this.trackName.hidden = false;

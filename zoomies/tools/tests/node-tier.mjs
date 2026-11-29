@@ -188,6 +188,26 @@ const { pickNext } = await src('padnav.js');
   check('validStart adds the standard rules when the host sent none', N.validStart(sv3) && sv3.laps === 0 && sv3.items === 'all');
 }
 
+// ---- party (pass and play) ----
+{
+  const P = await src('party.js');
+  const CH = await src('characters.js');
+  const n = P.partyNames(['Sam', 'sam', '', 'x'], 3);
+  check('party names: no blanks, no repeats', canon(n) === canon(['Sam', 'sam 2', 'Player 3']), canon(n));
+  check('party names: markup is stripped', !/[<>&"]/.test(P.partyNames(['<b>"Hi"</b> & co'], 1)[0]), P.partyNames(['<b>"Hi"</b> & co'], 1)[0]);
+  check('party names: at most 12 characters', P.partyNames(['x'.repeat(40)], 1)[0].length <= 12);
+  for (const first of ['mochi', 'pip']) {
+    const r = P.partyRacers(first, 4);
+    check(`party racers start with ${first}, four different free starters`, r[0] === first && new Set(r).size === 4 && r.every((id) => !CH.charById(id).lvl), r.join());
+  }
+  const runs = [{ name: 'A', time: 90 }, { name: 'B', time: 85.004 }, { name: 'C', time: 85.001 }, { name: 'D', time: NaN }, { name: 'E', time: 100 }];
+  const rk = P.rankParty(runs);
+  check('party ranking: quickest first, unfinished left out', rk.map((r) => r.name).join() === 'C,B,A,E', rk.map((r) => r.name).join());
+  check('party ranking: equal times (to a hundredth) share a rank, the rest skip', rk.map((r) => r.rank).join() === '1,1,3,4', rk.map((r) => r.rank).join());
+  check('party ranking: gaps are behind the winner', rk[0].gap === 0 && Math.abs(rk[2].gap - 4.999) < 1e-9, rk.map((r) => r.gap).join());
+  check('party ranking: nothing to rank is empty', P.rankParty([]).length === 0 && P.rankParty([{ name: 'A', time: 0 }]).length === 0);
+}
+
 console.log(`node tier: ${checks} checks in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 console.log('errors', fails);
 process.exit(fails ? 1 : 0);

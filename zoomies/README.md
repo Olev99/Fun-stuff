@@ -79,6 +79,7 @@ A tilt-to-steer kart racer that runs in the browser on your iPhone. No App Store
   - **Resume cup:** a Grand Prix, Weekly Cup or Career cup (the Golden Wheel too) is saved after each race. If the game is closed, reloaded or loses its screen mid-cup, the title screen shows **Resume cup** with the next race; it carries on with the same racers and points. A saved cup lasts a day (a Weekly Cup only within its week); Quit, finishing the cup or starting another one drops it.
   - Quick Race, with optional **Custom rules** (the **Rules** button on the track screen): laps 1-5 (or the track's own), items All / No attacks / Boosts only, and track events Settings / Off / Normal / Wild, plus the Reverse switch. The choices are remembered. Custom-rule races pay XP only like all quick play, and fewer laps than the track's own pay proportionally less. Time Trial, medals, Driving School, the Daily and the Weekly Cup never use them.
   - Time Trial (always at Zoom speed, so records, medals and ghosts stay comparable), with saved records, a ghost, medals on every track and "Challenge a friend" links.
+  - **🎉 Party (pass and play):** the 🎉 button on the title screen. Two to four people share one device: type a name for each, pick a track (and Reverse if you like), and take turns on a Time-Trial-style run. Everyone drives the same plain kart at Zoom speed with no track events, only the racer differs. Each earlier run races along as a coloured ghost (player 1 red, 2 blue, 3 yellow, 4 mint), and the HUD splits are against the quickest one. The results screen ranks the players by time, with the gaps, a **Rematch** button and **Change track**. A party pays a little XP to this device's profile (half a Time Trial's per run) and never coins, medals, records or saved ghosts.
   - Balloon Battle (see below).
   - Multiplayer.
 - **🎈 Balloon Battle:** six racers in an open arena, four balloons each, two and a half minutes on the clock.
@@ -314,6 +315,7 @@ zoomies/
   src/karts.js        kart bodies and kart stats
   src/nametags.js     name and place tags floating over the karts
   src/ghost.js        time trial ghost recording and replay
+  src/party.js        pass-and-play Party: turns, ghosts of earlier players, ranking
   src/ai.js           computer drivers and difficulty levels
   src/items.js        items, prize orbs, gems, obstacles, crates
   src/input.js        tilt, touch and keyboard input
