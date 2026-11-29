@@ -143,6 +143,7 @@ export class UI {
       case 'pause':
         if (action === 'resume') app.resume();
         else if (action === 'rescue') app.rescuePlayer();
+        else if (action === 'photo') app.photoMode();
         else if (action === 'recal') this.recalibrate();
         else if (action === 'restart') app.restart();
         else if (action === 'settings') this.overlay('settings', 'pause');

@@ -3,6 +3,7 @@
 //   node run.mjs qol
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { CHROME_PATH } from './chrome.mjs';
 const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 await mkdir('qol', { recursive: true });
@@ -149,6 +150,51 @@ for (const touch of [true, false]) {
   await p.waitForTimeout(500);
   const tt = await p.evaluate(() => { const r = window.zoomies.race; return { mode: r.mode, laps: r.laps, set: r.itemSet, ev: r.opts.evMode, xp: r.xpScale }; });
   check(`${tag}: Time Trial keeps the fixed rules`, tt.mode === 'tt' && tt.laps === 3 && tt.set === 'all' && tt.ev === 'off' && tt.xp === 1, JSON.stringify(tt));
+  await p.context().close();
+
+  // ---------------- 4. photo mode ----------------
+  p = await open(touch);
+  await toRace(p);
+  await step(p, 3);
+  await p.evaluate(() => { window.zoomies.paused = false; window.zoomies.pause(); });
+  await p.waitForTimeout(300);
+  check(`${tag}: the pause menu offers Photo mode`, await p.isVisible('#scr-pause [data-go="photo"]'));
+  await (touch ? p.tap('#scr-pause [data-go="photo"]') : p.click('#scr-pause [data-go="photo"]'));
+  await p.waitForTimeout(500);
+  const ph = () => p.evaluate(() => { const P = window.zoomies.photo; return { on: !!P, yaw: P && +P.yaw.toFixed(3), pitch: P && +P.pitch.toFixed(3), dist: P && +P.dist.toFixed(2), hud: !document.getElementById('hud').hidden, overlay: !document.getElementById('photo').hidden, screens: [...document.querySelectorAll('#ui > .screen')].filter((x) => !x.hidden).length }; });
+  const p0 = await ph();
+  check(`${tag}: photo mode hides the HUD and every menu`, p0.on && p0.overlay && !p0.hud && p0.screens === 0, JSON.stringify(p0));
+  const ptr = (type, id, x, y) => p.evaluate(([type, id, x, y]) => { document.getElementById('photo').dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' })); }, [type, id, x, y]);
+  await ptr('pointerdown', 1, 300, 200); await ptr('pointermove', 1, 380, 230); await ptr('pointerup', 1, 380, 230);
+  const p1 = await ph();
+  check(`${tag}: dragging orbits the camera`, p1.yaw !== p0.yaw && p1.pitch !== p0.pitch, `${p0.yaw},${p0.pitch} -> ${p1.yaw},${p1.pitch}`);
+  await ptr('pointerdown', 1, 300, 200); await ptr('pointerdown', 2, 400, 200); await ptr('pointermove', 2, 500, 200); await ptr('pointermove', 2, 520, 200);
+  await ptr('pointerup', 1, 300, 200); await ptr('pointerup', 2, 520, 200);
+  const p2 = await ph();
+  check(`${tag}: pinching out moves the camera closer`, p2.dist < p1.dist, `${p1.dist} -> ${p2.dist}`);
+  await p.evaluate(() => { document.getElementById('photo').dispatchEvent(new WheelEvent('wheel', { deltaY: 400, bubbles: true, cancelable: true })); });
+  const p3 = await ph();
+  check(`${tag}: the wheel zooms out`, p3.dist > p2.dist, `${p2.dist} -> ${p3.dist}`);
+  await p.evaluate(() => { window.zoomies.photo.yaw += 2.2; window.zoomies.photo.dist = 7; });
+  await p.waitForTimeout(1200);
+  await p.screenshot({ path: `qol/photo-${tag}.png` });
+  const dl = p.waitForEvent('download', { timeout: 20000 });
+  await (touch ? p.tap('#photo-save') : p.click('#photo-save'));
+  const file = await dl;
+  const png = readFileSync(await file.path());
+  check(`${tag}: Save PNG downloads a picture`, png.length > 15000 && png.subarray(1, 4).toString() === 'PNG' && /^zoomies-sprout-\d{14}\.png$/.test(file.suggestedFilename()), `${png.length} bytes ${file.suggestedFilename()}`);
+  const bits = { w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
+  check(`${tag}: at the size of the screen`, bits.w >= 300 && bits.h >= 150, JSON.stringify(bits));
+  await p.keyboard.press('Escape');
+  const p4 = await ph();
+  check(`${tag}: Escape leaves photo mode back to the pause menu`, !p4.on && p4.hud && !p4.overlay && (await p.evaluate(() => window.zoomies.ui.current)) === 'pause' && (await p.evaluate(() => window.zoomies.paused)), JSON.stringify(p4));
+  await p.evaluate(() => { window.zoomies.resume(); });
+  const t0 = await p.evaluate(() => window.zoomies.race.raceTime);
+  await step(p, 1);
+  check(`${tag}: the race carries on after photo mode`, (await p.evaluate(() => window.zoomies.race.raceTime)) > t0);
+  // not offered online
+  await p.evaluate(() => { const a = window.zoomies; a.paused = false; a.race.mode = 'mp'; a.pause(); });
+  check(`${tag}: no Photo mode in an online race`, await p.isHidden('#scr-pause [data-go="photo"]'));
   await p.context().close();
 }
 

@@ -28,7 +28,7 @@ import { ARENAS, arenaById } from './arenas.js';
 import { BATTLE_FIELD } from './battle.js';
 import { EV_MODES, EV_SEED_MAX } from './events.js';
 import { setMaxAniso } from './textures.js';
-import { fmtTime, ordinal } from './util.js';
+import { clamp, fmtTime, ordinal } from './util.js';
 import { NetSession } from './net.js';
 import { PostFX } from './post.js';
 import { installHeightFog } from './env.js';
@@ -212,6 +212,7 @@ class App {
       if (this.race) this.race.endPodium();
       return;
     }
+    if (this.photo) { if (e.code === 'Escape' || e.code === 'KeyP') this.photoDone(); return; }
     const inRace = this.race && this.race.mode !== 'demo';
     const scr = document.querySelector('#ui > .screen:not([hidden])');
     if (inRace && (e.code === 'KeyP' || e.code === 'Escape') && (!scr || scr.id === 'scr-pause')) {
@@ -304,6 +305,7 @@ class App {
 
   // ---------------- views ----------------
   disposeRace() {
+    if (this.photo) { this.photo = null; $('photo').hidden = true; }
     this.hud.podium(null);
     if (this.race) {
       this.race.dispose();
@@ -528,6 +530,7 @@ class App {
     if (!r || r.mode === 'demo' || this.paused || !['intro', 'countdown', 'race', 'wait'].includes(r.state)) return;
     document.querySelector('#scr-pause [data-go="restart"]').hidden = r.mode === 'mp';
     document.querySelector('#scr-pause [data-go="rescue"]').hidden = r.state !== 'race' || !r.player || r.player.finished;
+    document.querySelector('#scr-pause [data-go="photo"]').hidden = r.mode === 'mp' || !!this.session; // photo mode is single player only
     document.querySelector('#scr-pause [data-go="quit"]').textContent = this.careerRun ? 'Quit to career' : 'Quit to menu';
     if (r.mode === 'mp') {
       // Online races cannot stop for one player: show the menu but keep racing.
@@ -1418,7 +1421,8 @@ class App {
     dt = Math.min(dt, 0.05);
 
     this._pollPad();
-    if (!this.paused && this.view) {
+    if (this.photo) this._photoFrame(dt);
+    else if (!this.paused && this.view) {
       this.renderer.info.reset();
       // Hit-stop slows only the local simulation step, for a moment.
       let sim = dt;
@@ -1438,6 +1442,89 @@ class App {
     this.ui.tick(dt);
     this.wheelHost.tick(dt);
     this.wheelPad.tick(dt);
+  }
+
+  // ---------------- photo mode ----------------
+  // From the pause menu (single player only): the HUD goes away, the race stays frozen and the camera orbits the
+  // player's kart (drag, or pinch and scroll to zoom). Save PNG downloads what the canvas shows.
+  photoMode() {
+    const r = this.race, k = r && r.player;
+    if (!k || r.mode === 'demo' || r.mode === 'mp' || this.session || !this.paused) return;
+    const c = new THREE.Vector3(k.pos.x, k.pos.y + 1.2, k.pos.z);
+    const off = r.camera.position.clone().sub(c);
+    const d = off.length() || 8;
+    this.photo = { c, dist: clamp(d, 3, 40), yaw: Math.atan2(off.x, off.z), pitch: clamp(Math.asin(off.y / d), 0.03, 1.4), save: false };
+    this.ui.hideAll();
+    this.hud.show(false);
+    const el = $('photo');
+    el.hidden = false;
+    const hint = $('photo-hint');
+    hint.style.animation = 'none';
+    void hint.offsetWidth;
+    hint.style.animation = '';
+    if (!this._photoBound) {
+      this._photoBound = true;
+      const ptr = new Map();
+      let pinch = 0;
+      el.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.photo-bar')) return;
+        ptr.set(e.pointerId, [e.clientX, e.clientY]);
+        try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+        el.classList.add('drag');
+        pinch = 0;
+      });
+      el.addEventListener('pointermove', (e) => {
+        const P = this.photo, prev = ptr.get(e.pointerId);
+        if (!P || !prev) return;
+        const cur = [e.clientX, e.clientY];
+        ptr.set(e.pointerId, cur);
+        if (ptr.size === 1) {
+          P.yaw -= (cur[0] - prev[0]) * 0.008;
+          P.pitch = clamp(P.pitch + (cur[1] - prev[1]) * 0.006, 0.03, 1.4);
+        } else if (ptr.size === 2) {
+          const [a, b] = [...ptr.values()];
+          const dd = Math.hypot(a[0] - b[0], a[1] - b[1]);
+          if (pinch) P.dist = clamp(P.dist * (pinch / dd), 3, 40);
+          pinch = dd;
+        }
+      });
+      const up = (e) => { ptr.delete(e.pointerId); pinch = 0; if (!ptr.size) el.classList.remove('drag'); };
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', up);
+      el.addEventListener('wheel', (e) => { e.preventDefault(); if (this.photo) this.photo.dist = clamp(this.photo.dist * Math.exp(e.deltaY * 0.0012), 3, 40); }, { passive: false });
+      $('photo-save').addEventListener('click', () => { if (this.photo) this.photo.save = true; });
+      $('photo-done').addEventListener('click', () => this.photoDone());
+    }
+  }
+
+  photoDone() {
+    if (!this.photo) return;
+    this.photo = null;
+    $('photo').hidden = true;
+    this.hud.show(true);
+    this.ui.show('pause');
+  }
+
+  _photoFrame(dt) {
+    const P = this.photo, cam = this.race.camera, cp = Math.cos(P.pitch);
+    cam.position.set(P.c.x + Math.sin(P.yaw) * cp * P.dist, P.c.y + Math.sin(P.pitch) * P.dist, P.c.z + Math.cos(P.yaw) * cp * P.dist);
+    cam.lookAt(P.c);
+    if (this.post.active) this.post.render(this.view.scene, cam, this.view.grade, dt);
+    else this.renderer.render(this.view.scene, cam);
+    if (P.save) {
+      P.save = false;
+      // Straight after the draw, while the canvas still holds the frame.
+      this.canvas.toBlob((blob) => {
+        if (!blob) { this.hud.toast('Could not save the picture'); return; }
+        const a = document.createElement('a'), url = URL.createObjectURL(blob);
+        a.href = url;
+        a.download = `zoomies-${this.race.trackDef.id}-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }, 'image/png');
+    }
   }
 
   // Controllers work the menus too: A = the hot button, B = back, Start = pause.
