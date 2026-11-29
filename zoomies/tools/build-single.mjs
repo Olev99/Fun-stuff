@@ -31,7 +31,7 @@ const style = html.match(/<style>[\s\S]*?<\/style>/)[0]
   .replace(/url\((vendor\/fonts\/[\w.-]+\.woff2)\)/g, (m, f) => `url(data:font/woff2;base64,${readFileSync(`${root}/${f}`).toString('base64')})`);
 const title = html.match(/<title>[\s\S]*?<\/title>/)[0];
 let body = html.match(/<body>([\s\S]*?)<\/body>/)[1];
-body = body.replace(/<script type="importmap">[\s\S]*?<\/script>/, '').replace(/<script type="module"[^>]*><\/script>/, '');
+body = body.replace(/<script type="importmap">[\s\S]*?<\/script>/, '').replace(/<link rel="modulepreload"[^>]*>\n?/g, '').replace(/<script type="module"[^>]*><\/script>/, '');
 const script = `<script>${js}</script>`;
 const sha = (s) => `'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`;
 const hashes = [...`${body}${script}`.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => sha(m[1])).join(' ');

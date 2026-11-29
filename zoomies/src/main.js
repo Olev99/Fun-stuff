@@ -136,6 +136,9 @@ class App {
     this.pwa = new Pwa(this, VERSION);
     this.showroom = new Showroom(this);
     this.portraits = this.showroom.portraits(r, 112);
+    // Portraits are drawn when first shown; after startup the rest follow one at a time, so the first racer picker opens fast too.
+    const todo = Object.keys(this.portraits), warm = () => { const id = todo.shift(); if (!id) return; if (!this.race || this.race.mode === 'demo') void this.portraits[id]; else todo.push(id); setTimeout(warm, 250); };
+    setTimeout(warm, 4000);
     $('fps').hidden = !this.settings.showFps;
 
     this.race = null;
@@ -345,10 +348,22 @@ class App {
     const grid = shuffle(CHARACTERS.map((c) => c.id)).slice(0, 8);
     this.race = new Race(this, { mode: 'demo', trackDef: trackById(trackId), reverse, grid, speedClass: 'zoom', laps: 99 });
     this.race.setSize(this.w, this.h, this.pr);
-    // let the demo pack spread out a little before we show it
+    this._precompile();
+    // let the demo pack spread out a little before we show it (the shaders compile meanwhile)
     for (let i = 0; i < 90; i++) this.race.update(1 / 60);
     this.view = this.race;
     if (this.audio.ready) this.audio.playSong(this.race.trackDef.music, this.race.trackDef.theme);
+  }
+
+  // Hand the new race's shaders to the driver now, while the preview or the intro is built, so
+  // its first visible frame does not stall compiling them (on a browser with parallel shader
+  // compiling they finish in the background). The scene draws into the post target, and
+  // three.js picks shader variants by the target, so compile against it.
+  _precompile() {
+    const r = this.renderer, was = r.getRenderTarget();
+    if (this.post.active && this.post.rt) r.setRenderTarget(this.post.rt);
+    try { r.compileAsync(this.race.scene, this.race.camera).catch(() => {}); } catch (e) { /* the first frame compiles them instead */ }
+    r.setRenderTarget(was);
   }
 
   previewTrack(trackId, reverse) {
@@ -511,6 +526,7 @@ class App {
     });
     if (!cfg.party) this.race.ghostOwner = cfg.ghost && this.challenge ? this.challenge.name : null; // whose ghost a challenge link brought
     this.race.setSize(this.w, this.h, this.pr);
+    this._precompile();
     this.view = this.race;
     this.ui.hideAll();
     this.hud.reset(this.race);
@@ -1403,6 +1419,7 @@ class App {
     });
     ses.race = this.race;
     this.race.setSize(this.w, this.h, this.pr);
+    this._precompile();
     this.view = this.race;
     this.ui.hideAll();
     this.hud.reset(this.race);

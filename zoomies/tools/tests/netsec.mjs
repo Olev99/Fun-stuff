@@ -3,6 +3,8 @@
 //   dynres  dynamic resolution stops hunting and holds still behind a menu; the menu demo draws every other frame
 //   rtsize  a resolution change moves the viewport, not the render targets, and draws the same picture as
 //           targets of exactly that size; phone Auto is MSAA 2 at 2.0x at most, Max (Mac) unchanged
+//   warm    a new race or track preview has its shaders compiled before its first frame; racer
+//           portraits are drawn when first shown, not at startup
 //   audio   the engine sound updates about 30 times a second; the rival voice exists only while a rival is near
 //   crash   an exception in the frame loop shows "Something went wrong" and Back to menu works
 //   wire    big messages (a 21 KB ghost) round-trip in pieces, an over-the-cap one fails loudly,
@@ -17,7 +19,7 @@
 // node netsec.mjs [part,part...]   (all parts by default)
 import { chromium } from 'playwright-core';
 import { CHROME_PATH } from './chrome.mjs';
-const parts = (process.argv[2] || 'leak,dynres,rtsize,audio,crash,wire,clock,trust,loss,rtc').split(',');
+const parts = (process.argv[2] || 'leak,dynres,rtsize,warm,audio,crash,wire,clock,trust,loss,rtc').split(',');
 const PORT = process.env.ZPORT || 8000;
 const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 let fails = 0;
@@ -186,6 +188,46 @@ if (parts.includes('rtsize')) {
   check(r.diff === 0, `a picture drawn in the corner of the big targets matches exactly-sized targets (${r.diff} of ${r.px} pixels differ by more than 1, largest ${r.maxd})`);
   check(q[0].msaa === 2 && q[0].maxPR === 2 && q[0].startPR <= 2, `phone Auto: MSAA ${q[0].msaa}, at most ${q[0].maxPR}x`);
   check(q[1].msaa === 4 && q[1].maxPR === 2 && q[1].minPR === 1 && q[1].startPR === 1.5 && q[1].shadows === 4096, 'Max (Auto on a Mac) keeps MSAA 4, 1-2x and 4096 shadows');
+  await ctx.close();
+}
+
+// ---- warm: shaders are handed to the driver while a race or a track preview is built ----
+if (parts.includes('warm')) {
+  const ctx = await lowCtx();
+  const p = await page(ctx, 'warm');
+  // Racer portraits are drawn when first read, not at startup (the rest follow in the background after 4 s).
+  const pt = await p.evaluate(async () => {
+    const a = window.zoomies, P = a.portraits, ids = Object.keys(P);
+    const lazy = () => ids.filter((id) => typeof Object.getOwnPropertyDescriptor(P, id).get === 'function').length;
+    const out = { total: ids.length, lazyAtStart: lazy(), chBefore: a.showroom.ch.id };
+    const id = ids.find((x) => typeof Object.getOwnPropertyDescriptor(P, x).get === 'function'), url = P[id];
+    await Promise.resolve();
+    Object.assign(out, { id, png: url.startsWith('data:image/png') && url.length > 2000, kept: P[id] === url, lazyAfter: lazy(), chAfter: a.showroom.ch.id, podium: a.showroom.podium.visible });
+    return out;
+  });
+  console.log('portraits:', JSON.stringify(pt));
+  check(pt.total >= 23 && pt.lazyAtStart >= pt.total - 3, `portraits are not drawn at startup (${pt.total - pt.lazyAtStart} of ${pt.total} drawn when the page is up)`);
+  check(pt.png && pt.kept && pt.lazyAfter === pt.lazyAtStart - 1, 'reading one draws that one as a PNG and keeps it');
+  check(pt.chAfter === pt.chBefore && pt.podium, `the garage turntable is put back afterwards (${pt.chBefore} -> ${pt.chAfter})`);
+  const r = await p.evaluate(() => {
+    const a = window.zoomies, R = a.renderer, out = {};
+    // Programs made by the first frame (the shadow pass's depth shaders are made there; everything else should exist).
+    const first = (start) => { start(); a.paused = true; const n0 = R.info.programs.length, t0 = performance.now(); a.post.render(a.view.scene, a.view.camera, a.view.grade, 0); return [R.info.programs.length - n0, Math.round(performance.now() - t0)]; };
+    const race = (id) => () => { a.startRace({ mode: 'quick', trackId: id, reverse: false, player: 'mochi', speedClass: 'zoom' }); a.race.skipIntro = true; };
+    out.demo = first(() => a.startDemo('maple', false));
+    out.race = first(race('odyssey'));
+    const pc = a._precompile;
+    a._precompile = () => {}; // as before: nothing compiled ahead
+    out.demoOff = first(() => a.startDemo('magma', false));
+    out.raceOff = first(race('neon'));
+    a._precompile = pc;
+    out.demoOn = first(() => a.startDemo('frost', false));
+    a.toTitle(); a.paused = true;
+    return out;
+  });
+  console.log('programs made by the first frame [count, ms]:', JSON.stringify(r));
+  check(r.demo[0] <= 3 && r.race[0] <= 3 && r.demoOn[0] <= 3, `a preview's and a race's first frame make at most 3 programs (${r.demo[0]}, ${r.race[0]}, ${r.demoOn[0]})`);
+  check(r.demoOff[0] + r.raceOff[0] > r.demoOn[0] + r.race[0], `...where nothing compiled ahead makes more (${r.demoOff[0]}, ${r.raceOff[0]})`);
   await ctx.close();
 }
 
