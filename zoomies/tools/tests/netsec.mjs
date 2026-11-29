@@ -33,9 +33,9 @@ async function page(ctx, name, query = '') {
   await p.evaluate(() => { window.zoomies.paused = true; });
   return p;
 }
-const lowCtx = async (opts = {}) => {
+const lowCtx = async (opts = {}, quality = 'low') => {
   const ctx = await b.newContext({ viewport: { width: 640, height: 300 }, ...opts });
-  await ctx.addInitScript(() => { try { localStorage.setItem('zoomies.settings.v1', JSON.stringify({ quality: 'low' })); } catch (e) {} });
+  await ctx.addInitScript((q) => { try { localStorage.setItem('zoomies.settings.v1', JSON.stringify({ quality: q })); } catch (e) {} }, quality);
   return ctx;
 };
 
@@ -165,7 +165,8 @@ if (parts.includes('dynres')) {
 
 // ---- rtsize: dynamic resolution moves the viewport inside targets allocated once ----
 if (parts.includes('rtsize')) {
-  const ctx = await lowCtx({ deviceScaleFactor: 2 });
+  // A phone on Auto (bloom on, so the blur passes read the corner too), at 2x.
+  const ctx = await lowCtx({ deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'auto');
   const p = await page(ctx, 'rtsize');
   const r = await p.evaluate(() => {
     const a = window.zoomies, P = a.post, out = {};
@@ -187,7 +188,7 @@ if (parts.includes('rtsize')) {
     P._alloc(P.w, P.h); P._viewports();
     const exact = grab();
     let diff = 0, maxd = 0;
-    for (let i = 0; i < exact.length; i++) { const d = Math.abs(exact[i] - inCorner[i]); if (d > 1) diff++; maxd = Math.max(maxd, d); }
+    for (let i = 0; i < exact.length; i += 4) { const d = Math.max(Math.abs(exact[i] - inCorner[i]), Math.abs(exact[i + 1] - inCorner[i + 1]), Math.abs(exact[i + 2] - inCorner[i + 2])); if (d > 1) diff++; maxd = Math.max(maxd, d); }
     out.diff = diff; out.maxd = maxd; out.px = exact.length / 4;
     a.resize();
     return out;
