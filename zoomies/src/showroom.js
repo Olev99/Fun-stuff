@@ -128,7 +128,8 @@ export class Showroom {
   }
 
   // Square head-and-shoulders portraits as data URLs, by racer id. Each one is drawn the first
-  // time something reads it (a racer card, a lobby row), not all 23 at startup.
+  // time something reads it (a racer card, a lobby row), not all 23 at startup. (Drawing the rest in the
+  // background was tried: it competes with menu work for the main thread, so they stay on demand.)
   portraits(renderer, size = 128) {
     const urls = {};
     for (const ch of [...CHARACTERS, ...STORY_CHARS]) {

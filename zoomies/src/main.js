@@ -136,9 +136,6 @@ class App {
     this.pwa = new Pwa(this, VERSION);
     this.showroom = new Showroom(this);
     this.portraits = this.showroom.portraits(r, 112);
-    // Portraits are drawn when first shown; after startup the rest follow one at a time, so the first racer picker opens fast too.
-    const todo = Object.keys(this.portraits), warm = () => { const id = todo.shift(); if (!id) return; if (!this.race || this.race.mode === 'demo') void this.portraits[id]; else todo.push(id); setTimeout(warm, 250); };
-    setTimeout(warm, 4000);
     $('fps').hidden = !this.settings.showFps;
 
     this.race = null;

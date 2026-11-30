@@ -207,7 +207,7 @@ if (parts.includes('rtsize')) {
 if (parts.includes('warm')) {
   const ctx = await lowCtx();
   const p = await page(ctx, 'warm');
-  // Racer portraits are drawn when first read, not at startup (the rest follow in the background after 4 s).
+  // Racer portraits are drawn when first read, not at startup.
   const pt = await p.evaluate(async () => {
     const a = window.zoomies, P = a.portraits, ids = Object.keys(P);
     const lazy = () => ids.filter((id) => typeof Object.getOwnPropertyDescriptor(P, id).get === 'function').length;
@@ -218,6 +218,7 @@ if (parts.includes('warm')) {
     return out;
   });
   console.log('portraits:', JSON.stringify(pt));
+  // (the title screen may show one or two)
   check(pt.total >= 23 && pt.lazyAtStart >= pt.total - 3, `portraits are not drawn at startup (${pt.total - pt.lazyAtStart} of ${pt.total} drawn when the page is up)`);
   check(pt.png && pt.kept && pt.lazyAfter === pt.lazyAtStart - 1, 'reading one draws that one as a PNG and keeps it');
   check(pt.chAfter === pt.chBefore && pt.podium, `the garage turntable is put back afterwards (${pt.chBefore} -> ${pt.chAfter})`);
