@@ -112,6 +112,13 @@ class RaceNet {
   }
 }
 
+// Race order: finished karts by finish time, then the rest by distance covered.
+function byPlace(a, b) {
+  if (a.finished !== b.finished) return a.finished ? -1 : 1;
+  if (a.finished) return a.finishTime - b.finishTime;
+  return b.total - a.total;
+}
+
 export class Race {
   constructor(app, opts) {
     this.app = app;
@@ -422,13 +429,14 @@ export class Race {
   }
 
   _rubberBand() {
-    const humans = this.karts.filter((k) => k.isPlayer || k.human);
-    if (!humans.length || this.mode === 'demo' || this.battle) {
+    // Runs every frame: one pass over the karts, no arrays made.
+    let humans = 0, sum = 0, allDone = true;
+    for (const k of this.karts) if (k.isPlayer || k.human) { humans++; sum += k.total; allDone = allDone && k.finished; }
+    if (!humans || this.mode === 'demo' || this.battle) {
       for (const k of this.karts) if (k.ai) k.speedMul = this.battle && !k.isPlayer ? this.diff.speed * (0.95 + k.ai.skill * 0.05) : 0.97 + k.ai.skill * 0.03;
       return;
     }
-    const ref = humans.reduce((s, k) => s + k.total, 0) / humans.length;
-    const allDone = humans.every((k) => k.finished);
+    const ref = sum / humans;
     for (const k of this.karts) {
       if (!k.ai || k.isPlayer) continue;
       let mul = this.diff.speed * (0.95 + k.ai.skill * 0.05);
@@ -868,12 +876,12 @@ export class Race {
       this.order.forEach((k, i) => (k.place = i + 1));
       return;
     }
-    const sorted = [...this.karts].sort((a, b) => {
-      if (a.finished !== b.finished) return a.finished ? -1 : 1;
-      if (a.finished) return a.finishTime - b.finishTime;
-      return b.total - a.total;
-    });
-    sorted.forEach((k, i) => (k.place = i + 1));
+    // Every frame: sort the same array again instead of a fresh copy.
+    const sorted = this._sorted || (this._sorted = []);
+    sorted.length = 0;
+    for (const k of this.karts) sorted.push(k);
+    sorted.sort(byPlace);
+    for (let i = 0; i < sorted.length; i++) sorted[i].place = i + 1;
     this.order = sorted;
   }
 

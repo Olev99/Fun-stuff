@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <!-- Content-Security-Policy: tools/stamp.mjs fills in the hashes of the inline scripts (script-src). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-nrmF3LaRu6kdWP8RtxF2y1f7UdctjcmRy8tGL7vCV8Q=' 'sha256-SufYRvYi0Btk4k7YMjxw9+HjpeUdPgXk5MtkFxJ2p2Q='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-nrmF3LaRu6kdWP8RtxF2y1f7UdctjcmRy8tGL7vCV8Q=' 'sha256-/Gr1m4smD9kHrg+FVNxVY1q9GPFPJqyJeWIjC+g5kw0='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="zoomies-version" content="26f7eb4">
+<meta name="zoomies-version" content="48fa511">
 <title>Zoomies!</title>
 <meta name="description" content="A tilt-to-steer kart racer for your phone. Drift, boost and bump your way to the podium.">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1798,7 +1798,73 @@ html[data-ts="large"] { --ts: 1.2; }
     }
   }, 9000);
 </script>
-<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js?v=8b618bd9", "./src/ai.js": "./src/ai.js?v=7a6fe224", "./src/arenas.js": "./src/arenas.js?v=3c7b65f4", "./src/attackwarn.js": "./src/attackwarn.js?v=ad0a8470", "./src/audio.js": "./src/audio.js?v=dd6b98e7", "./src/backup.js": "./src/backup.js?v=912036f1", "./src/battle.js": "./src/battle.js?v=dd2887c9", "./src/career.js": "./src/career.js?v=b7af100f", "./src/careerui.js": "./src/careerui.js?v=c6b6c9a9", "./src/characters.js": "./src/characters.js?v=86619e10", "./src/coach.js": "./src/coach.js?v=d2a23bd0", "./src/cosmetics.js": "./src/cosmetics.js?v=dc200579", "./src/cupsave.js": "./src/cupsave.js?v=1aeffdc2", "./src/custom.js": "./src/custom.js?v=76b52e8d", "./src/encore.js": "./src/encore.js?v=771701a1", "./src/encoreui.js": "./src/encoreui.js?v=2d8137f5", "./src/env.js": "./src/env.js?v=de0c051a", "./src/events.js": "./src/events.js?v=9181b74f", "./src/evint.js": "./src/evint.js?v=b1c86a32", "./src/friends.js": "./src/friends.js?v=ced52974", "./src/ghost.js": "./src/ghost.js?v=e56b5849", "./src/ghostlink.js": "./src/ghostlink.js?v=46933c9d", "./src/gumballui.js": "./src/gumballui.js?v=0e05fefd", "./src/helphint.js": "./src/helphint.js?v=ff760d33", "./src/hud.js": "./src/hud.js?v=ffdbb6cf", "./src/input.js": "./src/input.js?v=07deb9c3", "./src/items.js": "./src/items.js?v=31d64c77", "./src/kart.js": "./src/kart.js?v=29ec60cf", "./src/karts.js": "./src/karts.js?v=ffbfd901", "./src/league.js": "./src/league.js?v=5d268b5b", "./src/ledger.js": "./src/ledger.js?v=2f09ea2f", "./src/main.js": "./src/main.js?v=cd9a6e28", "./src/mastery.js": "./src/mastery.js?v=eff00973", "./src/medals.js": "./src/medals.js?v=73e7c629", "./src/missions.js": "./src/missions.js?v=d4a9ad92", "./src/music.js": "./src/music.js?v=8b46ec01", "./src/nametags.js": "./src/nametags.js?v=a9083166", "./src/net.js": "./src/net.js?v=16aac8fe", "./src/nextup.js": "./src/nextup.js?v=b88378c8", "./src/padnav.js": "./src/padnav.js?v=77f97ba9", "./src/particles.js": "./src/particles.js?v=3a9fc609", "./src/parts.js": "./src/parts.js?v=a74ec9ae", "./src/party.js": "./src/party.js?v=6a9cf894", "./src/platform.js": "./src/platform.js?v=9b29beb2", "./src/post.js": "./src/post.js?v=275812a2", "./src/prizes.js": "./src/prizes.js?v=d0bd0c6d", "./src/profile.js": "./src/profile.js?v=9429a750", "./src/pwa.js": "./src/pwa.js?v=bed58c2f", "./src/race.js": "./src/race.js?v=d3341ed0", "./src/safeui.js": "./src/safeui.js?v=ce8fe585", "./src/seasons.js": "./src/seasons.js?v=858e5026", "./src/seasonui.js": "./src/seasonui.js?v=764386f8", "./src/settings.js": "./src/settings.js?v=1a0b4a17", "./src/showroom.js": "./src/showroom.js?v=9c1ffc89", "./src/skids.js": "./src/skids.js?v=d3412579", "./src/sync.js": "./src/sync.js?v=d4af938c", "./src/textures.js": "./src/textures.js?v=3788ad43", "./src/track.js": "./src/track.js?v=1205e3cc", "./src/tracks.js": "./src/tracks.js?v=0b41fa15", "./src/ui.js": "./src/ui.js?v=095412d8", "./src/util.js": "./src/util.js?v=a73dbefb", "./src/weather.js": "./src/weather.js?v=ee78c56b", "./src/weekly.js": "./src/weekly.js?v=1e0f19f7", "./src/wheel.js": "./src/wheel.js?v=3d232793", "./src/workshop.js": "./src/workshop.js?v=95b4c77f", "./src/world.js": "./src/world.js?v=eb3564ff", "./vendor/qrcode.mjs": "./vendor/qrcode.mjs?v=293e7e0e" } }</script>
-<script type="module" src="./src/main.js?v=cd9a6e28"></script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js?v=8b618bd9", "./src/ai.js": "./src/ai.js?v=7a6fe224", "./src/arenas.js": "./src/arenas.js?v=3c7b65f4", "./src/attackwarn.js": "./src/attackwarn.js?v=ad0a8470", "./src/audio.js": "./src/audio.js?v=dd6b98e7", "./src/backup.js": "./src/backup.js?v=912036f1", "./src/battle.js": "./src/battle.js?v=dd2887c9", "./src/career.js": "./src/career.js?v=b7af100f", "./src/careerui.js": "./src/careerui.js?v=c6b6c9a9", "./src/characters.js": "./src/characters.js?v=86619e10", "./src/coach.js": "./src/coach.js?v=d2a23bd0", "./src/cosmetics.js": "./src/cosmetics.js?v=dc200579", "./src/cupsave.js": "./src/cupsave.js?v=1aeffdc2", "./src/custom.js": "./src/custom.js?v=76b52e8d", "./src/encore.js": "./src/encore.js?v=771701a1", "./src/encoreui.js": "./src/encoreui.js?v=2d8137f5", "./src/env.js": "./src/env.js?v=de0c051a", "./src/events.js": "./src/events.js?v=9181b74f", "./src/evint.js": "./src/evint.js?v=b1c86a32", "./src/friends.js": "./src/friends.js?v=ced52974", "./src/ghost.js": "./src/ghost.js?v=e56b5849", "./src/ghostlink.js": "./src/ghostlink.js?v=46933c9d", "./src/gumballui.js": "./src/gumballui.js?v=0e05fefd", "./src/helphint.js": "./src/helphint.js?v=ff760d33", "./src/hud.js": "./src/hud.js?v=be4eb746", "./src/input.js": "./src/input.js?v=07deb9c3", "./src/items.js": "./src/items.js?v=31d64c77", "./src/kart.js": "./src/kart.js?v=29ec60cf", "./src/karts.js": "./src/karts.js?v=ffbfd901", "./src/league.js": "./src/league.js?v=5d268b5b", "./src/ledger.js": "./src/ledger.js?v=2f09ea2f", "./src/main.js": "./src/main.js?v=525ce9eb", "./src/mastery.js": "./src/mastery.js?v=eff00973", "./src/medals.js": "./src/medals.js?v=73e7c629", "./src/missions.js": "./src/missions.js?v=d4a9ad92", "./src/music.js": "./src/music.js?v=8b46ec01", "./src/nametags.js": "./src/nametags.js?v=a9083166", "./src/net.js": "./src/net.js?v=16aac8fe", "./src/nextup.js": "./src/nextup.js?v=b88378c8", "./src/padnav.js": "./src/padnav.js?v=77f97ba9", "./src/particles.js": "./src/particles.js?v=3a9fc609", "./src/parts.js": "./src/parts.js?v=a74ec9ae", "./src/party.js": "./src/party.js?v=6a9cf894", "./src/platform.js": "./src/platform.js?v=9b29beb2", "./src/post.js": "./src/post.js?v=c345e44c", "./src/prizes.js": "./src/prizes.js?v=d0bd0c6d", "./src/profile.js": "./src/profile.js?v=9429a750", "./src/pwa.js": "./src/pwa.js?v=bed58c2f", "./src/race.js": "./src/race.js?v=55762336", "./src/safeui.js": "./src/safeui.js?v=ce8fe585", "./src/seasons.js": "./src/seasons.js?v=858e5026", "./src/seasonui.js": "./src/seasonui.js?v=764386f8", "./src/settings.js": "./src/settings.js?v=03aa8cb5", "./src/showroom.js": "./src/showroom.js?v=f5a0e5ab", "./src/skids.js": "./src/skids.js?v=d3412579", "./src/sync.js": "./src/sync.js?v=d4af938c", "./src/textures.js": "./src/textures.js?v=3788ad43", "./src/track.js": "./src/track.js?v=1205e3cc", "./src/tracks.js": "./src/tracks.js?v=0b41fa15", "./src/ui.js": "./src/ui.js?v=095412d8", "./src/util.js": "./src/util.js?v=a73dbefb", "./src/weather.js": "./src/weather.js?v=ee78c56b", "./src/weekly.js": "./src/weekly.js?v=1e0f19f7", "./src/wheel.js": "./src/wheel.js?v=3d232793", "./src/workshop.js": "./src/workshop.js?v=95b4c77f", "./src/world.js": "./src/world.js?v=eb3564ff", "./vendor/qrcode.mjs": "./vendor/qrcode.mjs?v=293e7e0e" } }</script>
+<link rel="modulepreload" href="./vendor/three.module.min.js?v=8b618bd9">
+<link rel="modulepreload" href="./src/settings.js?v=03aa8cb5">
+<link rel="modulepreload" href="./src/platform.js?v=9b29beb2">
+<link rel="modulepreload" href="./src/ledger.js?v=2f09ea2f">
+<link rel="modulepreload" href="./src/custom.js?v=76b52e8d">
+<link rel="modulepreload" href="./src/audio.js?v=dd6b98e7">
+<link rel="modulepreload" href="./src/music.js?v=8b46ec01">
+<link rel="modulepreload" href="./src/input.js?v=07deb9c3">
+<link rel="modulepreload" href="./src/util.js?v=a73dbefb">
+<link rel="modulepreload" href="./src/hud.js?v=be4eb746">
+<link rel="modulepreload" href="./src/items.js?v=31d64c77">
+<link rel="modulepreload" href="./src/textures.js?v=3788ad43">
+<link rel="modulepreload" href="./src/career.js?v=b7af100f">
+<link rel="modulepreload" href="./src/characters.js?v=86619e10">
+<link rel="modulepreload" href="./src/cosmetics.js?v=dc200579">
+<link rel="modulepreload" href="./src/seasons.js?v=858e5026">
+<link rel="modulepreload" href="./src/medals.js?v=73e7c629">
+<link rel="modulepreload" href="./src/tracks.js?v=0b41fa15">
+<link rel="modulepreload" href="./src/arenas.js?v=3c7b65f4">
+<link rel="modulepreload" href="./src/karts.js?v=ffbfd901">
+<link rel="modulepreload" href="./src/parts.js?v=a74ec9ae">
+<link rel="modulepreload" href="./src/profile.js?v=9429a750">
+<link rel="modulepreload" href="./src/missions.js?v=d4a9ad92">
+<link rel="modulepreload" href="./src/mastery.js?v=eff00973">
+<link rel="modulepreload" href="./src/league.js?v=5d268b5b">
+<link rel="modulepreload" href="./src/weekly.js?v=1e0f19f7">
+<link rel="modulepreload" href="./src/encore.js?v=771701a1">
+<link rel="modulepreload" href="./src/workshop.js?v=95b4c77f">
+<link rel="modulepreload" href="./src/attackwarn.js?v=ad0a8470">
+<link rel="modulepreload" href="./src/helphint.js?v=ff760d33">
+<link rel="modulepreload" href="./src/ui.js?v=095412d8">
+<link rel="modulepreload" href="./src/battle.js?v=dd2887c9">
+<link rel="modulepreload" href="./src/track.js?v=1205e3cc">
+<link rel="modulepreload" href="./src/world.js?v=eb3564ff">
+<link rel="modulepreload" href="./src/env.js?v=de0c051a">
+<link rel="modulepreload" href="./src/weather.js?v=ee78c56b">
+<link rel="modulepreload" href="./src/nametags.js?v=a9083166">
+<link rel="modulepreload" href="./src/nextup.js?v=b88378c8">
+<link rel="modulepreload" href="./src/evint.js?v=b1c86a32">
+<link rel="modulepreload" href="./src/events.js?v=9181b74f">
+<link rel="modulepreload" href="./src/cupsave.js?v=1aeffdc2">
+<link rel="modulepreload" href="./src/careerui.js?v=c6b6c9a9">
+<link rel="modulepreload" href="./src/gumballui.js?v=0e05fefd">
+<link rel="modulepreload" href="./src/prizes.js?v=d0bd0c6d">
+<link rel="modulepreload" href="./src/wheel.js?v=3d232793">
+<link rel="modulepreload" href="./vendor/qrcode.mjs?v=293e7e0e">
+<link rel="modulepreload" href="./src/net.js?v=16aac8fe">
+<link rel="modulepreload" href="./src/sync.js?v=d4af938c">
+<link rel="modulepreload" href="./src/ghost.js?v=e56b5849">
+<link rel="modulepreload" href="./src/pwa.js?v=bed58c2f">
+<link rel="modulepreload" href="./src/safeui.js?v=ce8fe585">
+<link rel="modulepreload" href="./src/backup.js?v=912036f1">
+<link rel="modulepreload" href="./src/ghostlink.js?v=46933c9d">
+<link rel="modulepreload" href="./src/showroom.js?v=f5a0e5ab">
+<link rel="modulepreload" href="./src/coach.js?v=d2a23bd0">
+<link rel="modulepreload" href="./src/race.js?v=55762336">
+<link rel="modulepreload" href="./src/kart.js?v=29ec60cf">
+<link rel="modulepreload" href="./src/ai.js?v=7a6fe224">
+<link rel="modulepreload" href="./src/particles.js?v=3a9fc609">
+<link rel="modulepreload" href="./src/skids.js?v=d3412579">
+<link rel="modulepreload" href="./src/post.js?v=c345e44c">
+<link rel="modulepreload" href="./src/padnav.js?v=77f97ba9">
+<link rel="modulepreload" href="./src/party.js?v=6a9cf894">
+<link rel="modulepreload" href="./src/friends.js?v=ced52974">
+<link rel="modulepreload" href="./src/encoreui.js?v=2d8137f5">
+<link rel="modulepreload" href="./src/seasonui.js?v=764386f8">
+<script type="module" src="./src/main.js?v=525ce9eb"></script>
 </body>
 </html>

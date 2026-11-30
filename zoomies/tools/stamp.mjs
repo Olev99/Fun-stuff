@@ -4,7 +4,7 @@
 //
 //   node tools/stamp.mjs
 //
-// It rewrites the import map, main script tag and the CSP's inline-script
+// It rewrites the import map, the modulepreload links, main script tag and the CSP's inline-script
 // hashes in index.html, and writes
 // version.json, which the game checks on startup to reload itself once when
 // a newer version is live, and precache.json plus the VERSION line of sw.js
@@ -31,8 +31,22 @@ const version = hash([...Object.entries(v), ...assets.map((f) => [f, hash(readFi
 const imports = { three: `./vendor/three.module.min.js?v=${v['vendor/three.module.min.js']}` };
 for (const f of files) if (f !== 'vendor/three.module.min.js') imports[`./${f}`] = `./${f}?v=${v[f]}`;
 
+// Every module main.js imports, however deep, as a modulepreload link: the browser fetches the
+// whole chain at once instead of finding it one level (of about ten) at a time.
+const deps = [];
+const walk = (f) => {
+  if (deps.includes(f)) return;
+  deps.push(f);
+  for (const m of readFileSync(`${root}/${f}`, 'utf8').matchAll(/^\s*(?:import|export)\b[^'";]*?from\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]/gm)) {
+    const spec = m[1] || m[2];
+    walk(spec === 'three' ? 'vendor/three.module.min.js' : resolve(dirname(`${root}/${f}`), spec).slice(root.length + 1));
+  }
+};
+walk('src/main.js');
+const preload = deps.filter((f) => f !== 'src/main.js').map((f) => `<link rel="modulepreload" href="./${f}?v=${v[f]}">`).join('\n');
+
 let html = readFileSync(`${root}/index.html`, 'utf8');
-html = html.replace(/<script type="importmap">[\s\S]*?<\/script>/, `<script type="importmap">${JSON.stringify({ imports }, null, 1).replace(/\n\s*/g, ' ')}</script>`);
+html = html.replace(/<script type="importmap">[\s\S]*?<\/script>\n(?:<link rel="modulepreload"[^>]*>\n)*/, `<script type="importmap">${JSON.stringify({ imports }, null, 1).replace(/\n\s*/g, ' ')}</script>\n${preload}\n`);
 html = html.replace(/<script type="module" src="\.\/src\/main\.js[^"]*"><\/script>/, `<script type="module" src="./src/main.js?v=${v['src/main.js']}"></script>`);
 html = html.replace(/<meta name="zoomies-version" content="[^"]*">/, `<meta name="zoomies-version" content="${version}">`);
 if (!html.includes('name="zoomies-version"')) html = html.replace('<title>', `<meta name="zoomies-version" content="${version}">\n<title>`);
@@ -47,4 +61,5 @@ writeFileSync(`${root}/version.json`, `${JSON.stringify({ v: version })}\n`);
 const urls = ['index.html', 'version.json', ...assets, ...Object.values(imports).map((u) => u.replace(/^\.\//, ''))];
 writeFileSync(`${root}/precache.json`, `${JSON.stringify({ v: version, urls }, null, 1)}\n`);
 if (existsSync(`${root}/sw.js`)) writeFileSync(`${root}/sw.js`, readFileSync(`${root}/sw.js`, 'utf8').replace(/^const VERSION = '[^']*';/m, `const VERSION = '${version}';`));
-console.log(`version ${version}, ${files.length} files stamped`);
+if (deps.some((f) => !v[f])) throw new Error(`stamp: imported but not stamped: ${deps.filter((f) => !v[f]).join(', ')}`);
+console.log(`version ${version}, ${files.length} files stamped, ${deps.length - 1} modulepreload links`);

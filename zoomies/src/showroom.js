@@ -127,69 +127,88 @@ export class Showroom {
     this.driver.position.y = (this.driverBaseY || 0) + Math.abs(Math.sin(this.time * 3)) * 0.03;
   }
 
-  // Render a square head-and-shoulders portrait for each character.
+  // Square head-and-shoulders portraits as data URLs, by racer id. Each one is drawn the first
+  // time something reads it (a racer card, a lobby row), not all 23 at startup. (Drawing the rest in the
+  // background was tried: it competes with menu work for the main thread, so they stay on demand.)
   portraits(renderer, size = 128) {
-    const S = size * 2;
-    const rt = new THREE.WebGLRenderTarget(S, S, { depthBuffer: true });
-    const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-    const buf = new Uint8Array(S * S * 4);
-    const big = document.createElement('canvas');
-    big.width = S;
-    big.height = S;
-    const bctx = big.getContext('2d');
-    const out = document.createElement('canvas');
-    out.width = size;
-    out.height = size;
-    const octx = out.getContext('2d');
-    // linear -> sRGB lookup
-    const lut = new Uint8Array(256);
-    for (let i = 0; i < 256; i++) {
-      const v = i / 255;
-      const s = v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
-      lut[i] = Math.round(Math.min(1, Math.max(0, s)) * 255);
-    }
-    const saved = { angle: this.angle, ch: this.ch, lo: this.loadout, pos: this.turn.position.y, ry: this.turn.rotation.y };
-    const bgWas = this.bgMat.uniforms.a.value.clone();
     const urls = {};
+    for (const ch of [...CHARACTERS, ...STORY_CHARS]) {
+      Object.defineProperty(urls, ch.id, {
+        enumerable: true, configurable: true,
+        get: () => {
+          const url = this._portrait(renderer, ch, size);
+          Object.defineProperty(urls, ch.id, { value: url, enumerable: true });
+          return url;
+        },
+      });
+    }
+    return urls;
+  }
+
+  _portrait(renderer, ch, size) {
+    const S = size * 2;
+    if (!this._pt || this._pt.S !== S) {
+      const big = document.createElement('canvas');
+      big.width = big.height = S;
+      const out = document.createElement('canvas');
+      out.width = out.height = size;
+      // linear -> sRGB lookup
+      const lut = new Uint8Array(256);
+      for (let i = 0; i < 256; i++) {
+        const v = i / 255;
+        const s = v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+        lut[i] = Math.round(Math.min(1, Math.max(0, s)) * 255);
+      }
+      this._pt = { S, cam: new THREE.PerspectiveCamera(30, 1, 0.1, 50), buf: new Uint8Array(S * S * 4), bctx: big.getContext('2d'), big, octx: out.getContext('2d'), out, lut };
+    }
+    const { cam, buf, bctx, big, octx, out, lut } = this._pt;
+    // The turntable is borrowed and put back once the cards being built have read their portraits.
+    if (!this._ptSaved) {
+      this._ptSaved = { angle: this.angle, ch: this.ch, lo: this.loadout, pos: this.turn.position.y, bg: this.bgMat.uniforms.a.value.clone() };
+      queueMicrotask(() => {
+        const sv = this._ptSaved;
+        this._ptSaved = null;
+        sv.rt.dispose();
+        this.podium.visible = true;
+        this.setChar(sv.ch, sv.lo);
+        this.bgMat.uniforms.a.value.copy(sv.bg);
+        this.angle = sv.angle;
+        this.turn.position.y = sv.pos;
+        this.bounce = 0;
+      });
+      this._ptSaved.rt = new THREE.WebGLRenderTarget(S, S, { depthBuffer: true });
+    }
+    const rt = this._ptSaved.rt;
     this.turn.position.y = 0;
     this.turn.rotation.y = 0.5;
     this.podium.visible = false;
-    for (const ch of [...CHARACTERS, ...STORY_CHARS]) {
-      this.setChar(ch, { hat: null });
-      this.bounce = 0;
-      this.driver.position.y = 0;
-      this.driver.rotation.z = 0;
-      cam.position.set(1.05, 2.05, 2.55);
-      cam.lookAt(0.05, 1.45, 0.15);
-      renderer.setRenderTarget(rt);
-      renderer.clear();
-      renderer.render(this.scene, cam);
-      renderer.readRenderTargetPixels(rt, 0, 0, S, S, buf);
-      renderer.setRenderTarget(null);
-      const img = bctx.createImageData(S, S);
-      for (let y = 0; y < S; y++) {
-        const src = (S - 1 - y) * S * 4;
-        const dst = y * S * 4;
-        for (let x = 0; x < S * 4; x += 4) {
-          img.data[dst + x] = lut[buf[src + x]];
-          img.data[dst + x + 1] = lut[buf[src + x + 1]];
-          img.data[dst + x + 2] = lut[buf[src + x + 2]];
-          img.data[dst + x + 3] = 255;
-        }
-      }
-      bctx.putImageData(img, 0, 0);
-      octx.clearRect(0, 0, size, size);
-      octx.drawImage(big, 0, 0, size, size);
-      urls[ch.id] = out.toDataURL('image/png');
-    }
-    rt.dispose();
-    this.podium.visible = true;
-    this.setChar(saved.ch, saved.lo);
-    this.bgMat.uniforms.a.value.copy(bgWas);
-    this.angle = saved.angle;
-    this.turn.position.y = saved.pos;
+    this.setChar(ch, { hat: null });
     this.bounce = 0;
-    return urls;
+    this.driver.position.y = 0;
+    this.driver.rotation.z = 0;
+    cam.position.set(1.05, 2.05, 2.55);
+    cam.lookAt(0.05, 1.45, 0.15);
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(rt);
+    renderer.clear();
+    renderer.render(this.scene, cam);
+    renderer.readRenderTargetPixels(rt, 0, 0, S, S, buf);
+    renderer.setRenderTarget(was);
+    const img = bctx.createImageData(S, S);
+    for (let y = 0; y < S; y++) {
+      const src = (S - 1 - y) * S * 4;
+      const dst = y * S * 4;
+      for (let x = 0; x < S * 4; x += 4) {
+        img.data[dst + x] = lut[buf[src + x]];
+        img.data[dst + x + 1] = lut[buf[src + x + 1]];
+        img.data[dst + x + 2] = lut[buf[src + x + 2]];
+        img.data[dst + x + 3] = 255;
+      }
+    }
+    bctx.putImageData(img, 0, 0);
+    octx.clearRect(0, 0, size, size);
+    octx.drawImage(big, 0, 0, size, size);
+    return out.toDataURL('image/png');
   }
 }
 

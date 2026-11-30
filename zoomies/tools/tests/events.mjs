@@ -4,11 +4,10 @@
 // screenshots of each flagship event's warning, peak and end (in ev/).
 //
 //   node run.mjs events            (prints "errors N"; any failure counts)
-import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
-import { CHROME_PATH } from './chrome.mjs';
+import { launch } from './chrome.mjs';
 mkdirSync('ev', { recursive: true });
-const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await launch();
 const ctx = await b.newContext({ viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true });
 ctx.setDefaultTimeout(180000);
 const url = 'http://localhost:' + (process.env.ZPORT || 8000) + '/index.html';

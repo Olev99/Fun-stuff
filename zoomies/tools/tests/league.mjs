@@ -1,9 +1,8 @@
 // The Legends League: locked before the Golden Wheel, open after; event ids and
 // saves; a League event paying coins and drops; Legend Rank maths and rewards;
 // merging saves; hostile and old saves; screenshots at 852x393 and 1470x860.
-import { chromium } from 'playwright-core';
-import { CHROME_PATH } from './chrome.mjs';
-const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+import { launch } from './chrome.mjs';
+const b = await launch();
 const ctx = await b.newContext({ viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true });
 let p = await ctx.newPage();
 const errs = [];

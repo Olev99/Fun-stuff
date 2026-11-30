@@ -1,6 +1,5 @@
-import { chromium } from 'playwright-core';
-import { CHROME_PATH } from './chrome.mjs';
-const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+import { launch } from './chrome.mjs';
+const b = await launch();
 // Per-track render budget (the worst of the two cameras), checked on every track and arena.
 // main: draw calls of the main pass, shadow: of the shadow pass, tris: main-pass triangles.
 // Set about 20% above the worst measured on 2026-11-28 (desktop viewport 852x393, so Quality

@@ -1,5 +1,7 @@
 # Visual polish: the world outside the road (spec)
 
+**Status (November 2026):** done in Visual polish 1 and 2 (themed ground and shores, ridgelines, island and city rings, prop blobs and placement rules, bridge undersides, tall props kept off the road edge). The audit is a repo tool, `zoomies/tools/tests/visual-audit.mjs` (opt-in: `node run.mjs visual-audit`, not in quick or full), with before/after sheets. The spec below is kept as the record.
+
 Source: a visual audit of all 20 tracks and 5 arenas (about 450 screenshots at 852x393, free camera at the road edge, high over the horizon, at walls and above the edge). The audit script and screenshots live in the session scratchpad; the technique is below so it can be rebuilt as a repo tool (`zoomies/tools/tests/visual-audit.mjs`).
 
 Owner feedback: clipping issues, and the map outside the track looks poorly made, with gaps you can see through.

@@ -1,7 +1,6 @@
-import { chromium } from 'playwright-core';
-import { CHROME_PATH } from './chrome.mjs';
+import { launch } from './chrome.mjs';
 const out = 'items'; const fs = await import('fs'); fs.mkdirSync(out, { recursive: true });
-const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+const b = await launch();
 const p = await b.newPage({ viewport: { width: 852, height: 393 } });
 const errs = [];
 p.on('pageerror', e => { errs.push(e.message); console.log('[pageerror]', e.message, e.stack?.slice(0, 600)); });

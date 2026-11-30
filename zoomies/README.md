@@ -269,12 +269,13 @@ How it works:
 ## Tech
 
 - **Rendering:** [three.js](https://threejs.org) (vendored in `vendor/`) with plain ES modules and no build step. Graphics are tuned for iPhone 15 Pro and newer:
-  - HDR rendering into a 4× multisampled half-float target, then bloom, Khronos PBR Neutral tone mapping, a colour grade per track, vignette and a radial speed blur while boosting.
+  - HDR rendering into a multisampled half-float target (2× on a phone's Auto, 4× on Max and the other settings), then bloom, Khronos PBR Neutral tone mapping, a colour grade per track, vignette and a radial speed blur while boosting.
   - Physically based materials lit by an environment map made from each track's sky, soft 2048 px sun shadows and a camera fill light.
   - Sky with drifting procedural clouds (star field and nebula at night), water with Fresnel sky reflections, sun glints and shore foam, glowing lava, wind-blown grass, weather particles per track (snow, petals, embers and more) and tyre skid marks.
 - **Models:** every model is generated in code from primitives with baked vertex colours and a per-vertex surface preset (paint, chrome, rubber, glass, glowing lights and more), so one draw call can mix materials. Each kart is 3 draw calls, all wheels share one instanced draw, and scenery is instanced in spatial chunks so off-screen props are skipped.
 - **Tracks:** each track is a spline, and shortcuts are extra spline branches. Karts are simulated in "path space" (distance along the path + lateral offset) and switch between the main road and shortcuts through gaps in the walls. That keeps walls, banking, jumps, bridges and AI cheap. A full 8-kart physics step costs about 0.1–0.2 ms.
-- **Frame rate:** every graphics setting scales render resolution with frame time to hold 60 fps. Auto renders at 1.35–2.4× (starting at 2×), Ultra at 1.8–3× and Battery at 1.2–1.6× without bloom. If Low Power Mode caps Safari at 30 fps, the game notices and doesn't lower the resolution for nothing.
+- **Frame rate:** every graphics setting scales render resolution with frame time to hold 60 fps. Auto renders at 1.35–2× (starting at 2×), Ultra at 1.8–3× and Battery at 1.2–1.6× without bloom. A change of resolution only moves the viewport inside render targets allocated once, so it never stutters on a reallocation, and a resolution that was too slow twice is not tried again in that race. If Low Power Mode caps Safari at 30 fps, the game notices and doesn't lower the resolution for nothing.
+- **Loading:** every module is fetched at once (modulepreload links written by `tools/stamp.mjs`), a new race or track preview compiles its shaders while it is built, and racer portraits are drawn when first shown.
 - **Audio:** all sound is synthesised with WebAudio, including the engine, effects and a procedural chiptune per track. There are no audio files.
 - **Networking:** [PeerJS](https://peerjs.com) (vendored), used for races, the phone wheel and progress sync. To test locally without the internet, add `?net=local` to the URL and open two tabs.
 - **QR codes:** [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT, vendored).
@@ -333,11 +334,12 @@ zoomies/
   src/coach.js        first steps: lessons, one-shot tips, the steering-help offer, haptics
   src/audio.js        synthesised sound effects and music
   tools/build-single.mjs  bundles everything into one HTML file
+  tools/lint.mjs      every file parses; lists exports nothing else uses (warnings)
   tools/economy.mjs   Career and League coin income, shop stock and drops
   tools/balance.mjs   AI balance report (`--tuned` runs the player with Workshop parts, `--events normal|wild` turns track events on)
   tools/league-sim.mjs  League races with a computer-driven player (AI strength check)
 ```
 
-Before committing, run `node tools/stamp.mjs`. It stamps each code file's URL with a hash of its contents (in the import map in `index.html`) and writes `version.json`. Browsers then never run a mix of old and new files, and a page left open reloads itself once when a newer version goes live.
+Before committing, run `node tools/stamp.mjs`. It stamps each code file's URL with a hash of its contents (in the import map and the modulepreload links in `index.html`) and writes `version.json`, `precache.json` and the `VERSION` line of `sw.js`. Browsers then never run a mix of old and new files, and a page left open reloads itself once when a newer version goes live.
 
 To run it locally, serve the folder over HTTP, for example with `python3 -m http.server` inside `zoomies/`, then open `http://localhost:8000`.

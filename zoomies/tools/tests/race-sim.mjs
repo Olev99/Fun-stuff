@@ -1,6 +1,5 @@
-import { chromium } from 'playwright-core';
-import { CHROME_PATH } from './chrome.mjs';
-const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+import { launch } from './chrome.mjs';
+const b = await launch();
 const ctx = await b.newContext({ viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true });
 const p = await ctx.newPage();
 p.on('console', m => { if (['error'].includes(m.type()) && !m.text().includes('Failed to load resource')) console.log('[console]', m.text().slice(0, 400)); });

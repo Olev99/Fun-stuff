@@ -1,10 +1,9 @@
 // First steps: the new-save flow, tilt step, Driving School lessons, tips,
 // the steering-help offer, Screen shake Off, an idle prologue and the
 // Driving School replay. Screenshots land in test-out/onb/.
-import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
-import { CHROME_PATH } from './chrome.mjs';
-const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+import { launch } from './chrome.mjs';
+const b = await launch();
 await mkdir('onb', { recursive: true });
 let fails = 0;
 const check = (name, ok, extra = '') => { if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? ' ' + extra : ''}`); };

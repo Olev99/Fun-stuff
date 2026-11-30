@@ -1,6 +1,10 @@
 // Online hardening and resilience checks (review batch C and D):
-//   leak    10 races and previews: GPU textures and geometries stay flat
+//   leak    12 races and previews: GPU textures and geometries stay flat; a battle frees its balloon materials
 //   dynres  dynamic resolution stops hunting and holds still behind a menu; the menu demo draws every other frame
+//   rtsize  a resolution change moves the viewport, not the render targets, and draws the same picture as
+//           targets of exactly that size; phone Auto is MSAA 2 at 2.0x at most, Max (Mac) unchanged
+//   warm    a new race or track preview has its shaders compiled before its first frame; racer
+//           portraits are drawn when first shown, not at startup
 //   audio   the engine sound updates about 30 times a second; the rival voice exists only while a rival is near
 //   crash   an exception in the frame loop shows "Something went wrong" and Back to menu works
 //   wire    big messages (a 21 KB ghost) round-trip in pieces, an over-the-cap one fails loudly,
@@ -13,11 +17,10 @@
 //           channel opens unordered with no retransmits, carries fast messages, and a peer
 //           without it falls back to the reliable channel
 // node netsec.mjs [part,part...]   (all parts by default)
-import { chromium } from 'playwright-core';
-import { CHROME_PATH } from './chrome.mjs';
-const parts = (process.argv[2] || 'leak,dynres,audio,crash,wire,clock,trust,loss,rtc').split(',');
+import { launch } from './chrome.mjs';
+const parts = (process.argv[2] || 'leak,dynres,rtsize,warm,audio,crash,wire,clock,trust,loss,rtc').split(',');
 const PORT = process.env.ZPORT || 8000;
-const b = await chromium.launch({ executablePath: CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await launch();
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails++; };
 
@@ -30,9 +33,9 @@ async function page(ctx, name, query = '') {
   await p.evaluate(() => { window.zoomies.paused = true; });
   return p;
 }
-const lowCtx = async (opts = {}) => {
+const lowCtx = async (opts = {}, quality = 'low') => {
   const ctx = await b.newContext({ viewport: { width: 640, height: 300 }, ...opts });
-  await ctx.addInitScript(() => { try { localStorage.setItem('zoomies.settings.v1', JSON.stringify({ quality: 'low' })); } catch (e) {} });
+  await ctx.addInitScript((q) => { try { localStorage.setItem('zoomies.settings.v1', JSON.stringify({ quality: q })); } catch (e) {} }, quality);
   return ctx;
 };
 
@@ -97,6 +100,18 @@ if (parts.includes('leak')) {
   const grew = (j) => [2, 3, 4, 5].filter((i) => mem[i + 6][j] > mem[i][j]).map((i) => `${mem[i][j]}->${mem[i + 6][j]}`);
   check(!grew(0).length, `textures stay flat over 12 races and previews ${grew(0).join(' ')}`);
   check(!grew(1).length, `geometries stay flat ${grew(1).join(' ')}`);
+  // Materials are not in renderer.info.memory: a battle's balloon and string materials must be freed with it.
+  const bat = await p.evaluate(() => {
+    const a = window.zoomies;
+    a.startFromMenu('battle'); a.paused = true;
+    const mats = new Set();
+    for (const k of a.race.karts) for (const g of k.balloonMeshes || []) { mats.add(g.userData.b.material); mats.add(g.userData.s.material); }
+    let freed = 0;
+    mats.forEach((m) => m.addEventListener('dispose', () => freed++));
+    a.disposeRace(); a.toTitle(); a.paused = true;
+    return [mats.size, freed];
+  });
+  check(bat[0] > 0 && bat[1] === bat[0], `a battle frees every balloon and string material (${bat[1]} of ${bat[0]})`);
   await ctx.close();
 }
 
@@ -145,6 +160,87 @@ if (parts.includes('dynres')) {
   check(r.fourRaces <= 16, `four races in 5 minutes change it at most 4 times each (${r.fourRaces})`);
   check(r.menu === 0, 'the resolution holds still behind a menu');
   check(r.demoDraws === 5 && r.raceDraws === 10, `the menu demo draws every other frame, a race every frame (${r.demoDraws}/10, ${r.raceDraws}/10)`);
+  await ctx.close();
+}
+
+// ---- rtsize: dynamic resolution moves the viewport inside targets allocated once ----
+if (parts.includes('rtsize')) {
+  // A phone on Auto (bloom on, so the blur passes read the corner too), at 2x.
+  const ctx = await lowCtx({ deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'auto');
+  const p = await page(ctx, 'rtsize');
+  const r = await p.evaluate(() => {
+    const a = window.zoomies, P = a.post, out = {};
+    out.hdr = P.active;
+    let frees = 0;
+    const watch = () => [P.rt, ...P.levels].forEach((t) => t.addEventListener('dispose', () => frees++));
+    a.pr = a.maxPR; a.resize(); // grown to the largest size once
+    out.cap = [P.cw, P.ch, P.w, P.h];
+    watch();
+    const sizes = [];
+    for (const pr of [a.maxPR - 0.15, a.minPR, a.minPR + 0.15, a.maxPR, a.minPR + 0.3]) { a.pr = pr; a.resize(); sizes.push(`${P.w}x${P.h}`); }
+    out.sizes = sizes;
+    out.frees = frees;
+    // The same frame from the corner of the big targets and from targets of exactly that size.
+    const gl = a.renderer.getContext(), v = a.view;
+    const grab = () => { P.render(v.scene, v.camera, v.grade, 0); const px = new Uint8Array(P.w * P.h * 4); gl.readPixels(0, 0, P.w, P.h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
+    a.race.update(1 / 60);
+    const inCorner = grab();
+    P._alloc(P.w, P.h); P._viewports();
+    const exact = grab();
+    let diff = 0, maxd = 0;
+    for (let i = 0; i < exact.length; i += 4) { const d = Math.max(Math.abs(exact[i] - inCorner[i]), Math.abs(exact[i + 1] - inCorner[i + 1]), Math.abs(exact[i + 2] - inCorner[i + 2])); if (d > 1) diff++; maxd = Math.max(maxd, d); }
+    out.diff = diff; out.maxd = maxd; out.px = exact.length / 4;
+    a.resize();
+    return out;
+  });
+  const q = await p.evaluate(async () => { const { QUALITY } = await import('./src/settings.js'); return [QUALITY.auto, QUALITY.max]; });
+  console.log('render targets:', JSON.stringify(r));
+  check(r.hdr, 'the HDR post chain runs in the test browser');
+  check(r.frees === 0, `five resolution changes free no render target (${r.frees} freed, sizes ${r.sizes.join(' ')} inside ${r.cap[0]}x${r.cap[1]})`);
+  check(r.diff === 0, `a picture drawn in the corner of the big targets matches exactly-sized targets (${r.diff} of ${r.px} pixels differ by more than 1, largest ${r.maxd})`);
+  check(q[0].msaa === 2 && q[0].maxPR === 2 && q[0].startPR <= 2, `phone Auto: MSAA ${q[0].msaa}, at most ${q[0].maxPR}x`);
+  check(q[1].msaa === 4 && q[1].maxPR === 2 && q[1].minPR === 1 && q[1].startPR === 1.5 && q[1].shadows === 4096, 'Max (Auto on a Mac) keeps MSAA 4, 1-2x and 4096 shadows');
+  await ctx.close();
+}
+
+// ---- warm: shaders are handed to the driver while a race or a track preview is built ----
+if (parts.includes('warm')) {
+  const ctx = await lowCtx();
+  const p = await page(ctx, 'warm');
+  // Racer portraits are drawn when first read, not at startup.
+  const pt = await p.evaluate(async () => {
+    const a = window.zoomies, P = a.portraits, ids = Object.keys(P);
+    const lazy = () => ids.filter((id) => typeof Object.getOwnPropertyDescriptor(P, id).get === 'function').length;
+    const out = { total: ids.length, lazyAtStart: lazy(), chBefore: a.showroom.ch.id };
+    const id = ids.find((x) => typeof Object.getOwnPropertyDescriptor(P, x).get === 'function'), url = P[id];
+    await Promise.resolve();
+    Object.assign(out, { id, png: url.startsWith('data:image/png') && url.length > 2000, kept: P[id] === url, lazyAfter: lazy(), chAfter: a.showroom.ch.id, podium: a.showroom.podium.visible });
+    return out;
+  });
+  console.log('portraits:', JSON.stringify(pt));
+  // (the title screen may show one or two)
+  check(pt.total >= 23 && pt.lazyAtStart >= pt.total - 3, `portraits are not drawn at startup (${pt.total - pt.lazyAtStart} of ${pt.total} drawn when the page is up)`);
+  check(pt.png && pt.kept && pt.lazyAfter === pt.lazyAtStart - 1, 'reading one draws that one as a PNG and keeps it');
+  check(pt.chAfter === pt.chBefore && pt.podium, `the garage turntable is put back afterwards (${pt.chBefore} -> ${pt.chAfter})`);
+  const r = await p.evaluate(() => {
+    const a = window.zoomies, R = a.renderer, out = {};
+    // Programs made by the first frame (the shadow pass's depth shaders are made there; everything else should exist).
+    const first = (start) => { start(); a.paused = true; const n0 = R.info.programs.length, t0 = performance.now(); a.post.render(a.view.scene, a.view.camera, a.view.grade, 0); return [R.info.programs.length - n0, Math.round(performance.now() - t0)]; };
+    const race = (id) => () => { a.startRace({ mode: 'quick', trackId: id, reverse: false, player: 'mochi', speedClass: 'zoom' }); a.race.skipIntro = true; };
+    out.demo = first(() => a.startDemo('maple', false));
+    out.race = first(race('odyssey'));
+    const pc = a._precompile;
+    a._precompile = () => {}; // as before: nothing compiled ahead
+    out.demoOff = first(() => a.startDemo('magma', false));
+    out.raceOff = first(race('neon'));
+    a._precompile = pc;
+    out.demoOn = first(() => a.startDemo('frost', false));
+    a.toTitle(); a.paused = true;
+    return out;
+  });
+  console.log('programs made by the first frame [count, ms]:', JSON.stringify(r));
+  check(r.demo[0] <= 3 && r.race[0] <= 3 && r.demoOn[0] <= 3, `a preview's and a race's first frame make at most 3 programs (${r.demo[0]}, ${r.race[0]}, ${r.demoOn[0]})`);
+  check(r.demoOff[0] + r.raceOff[0] > r.demoOn[0] + r.race[0], `...where nothing compiled ahead makes more (${r.demoOff[0]}, ${r.raceOff[0]})`);
   await ctx.close();
 }
 
