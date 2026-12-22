@@ -240,6 +240,22 @@ The owner's first real drive (iPhone, iOS 18.7 Safari, i4 M50, 6.4 min in town, 
 
 On start: `navigator.mediaSession.metadata` = title "Lydmotor", artist = the car's full name, album "Lydmotor", artwork `icon-192.png` and `icon-512.png`; updated on every car switch. `playbackState` "playing"; handlers `play` (unmute), `pause` and `stop` (mute). Muting ramps a master GainNode after the soft clipper to 0 (time constant 80 ms) and back; the AudioContext, the silent looping `<audio>` element (which is what iOS shows as Now Playing) and the watchdog in `sysTick` keep running, so resuming is instant. The status row shows "Dempet · trykk for lyd"; tapping it also unmutes. Checked in Chrome: metadata values, handler wiring, the mute ramp, `playbackState`. Whether iOS shows it on the lock screen and in CarPlay, and whether the CarPlay pause button reaches the handler, needs a real iPhone.
 
+### Throttle response ("Respons", setting `resp`)
+
+Innstillinger › Respons: Ekte / Sporty (default) / Vill. `fuse()` multiplies the measured acceleration by up to 1 / 1.8 / 2.8 (`RESP`) before it becomes throttle; the gain ramps in from 0 to 1 m/s², so steady speed, noise and lift-off are the same in all three, and reversing always uses 1. Reason: in the owner's town log the hardest acceleration was 2.9 m/s² and "Ekte" gave at most 50 % throttle and almost never over 4,000 rpm. With Sporty the same log gives up to 77 %. Together with it, the gearbox only drops to 1st on part throttle below 4.5 m/s (over 80 % throttle still kicks down to 1st), otherwise the replay showed repeated 2>1>2.
+
+### Standing still without GPS
+
+When the last good GPS speed is over 2.5 s old, the car counts as stopped if the phone's rotation averages under 0.4 °/s, the acceleration is under 0.4 m/s² and the estimated speed is under 8 m/s for 2 s (`S.rotM`, `S.stillT`). Measured in the owner's log: under 0.26 °/s standing, over 0.9 °/s in 99 % of driving. In a tunnel the hold speed `S.vHold` follows clear acceleration and braking (over 0.5 m/s²); before, a queue in a tunnel crept back to the entry speed. The echo stays on for two minutes of standing still. Speed can still drift while moving with no GPS at all.
+
+### Audio watchdog
+
+`sysTick` also catches a context that says "running" while `currentTime` stands still for 1.5 s, and restarts it with suspend + resume (log event `audio` `running/frozen`). Not seen on the owner's phone; it is a precaution.
+
+### Idle level
+
+`outputs().i4hk.idle` (0.67 = -3.5 dB) lowers idle when the car stands still with no throttle, because there is no road noise to cover it.
+
 ### Road-noise volume ("Veistøy", setting `vc`)
 
 Innstillinger › Veistøy: Av / Lav / Normal (default) / Høy = +0 / 2 / 3.5 / 5 dB at 120 km/h and above, linear in speed from 0 dB at standstill, smoothed with a 1 s time constant (63 % after 1 s), updated four times a second in `sysTick` and sent as `cfg gain` (the boost as a linear factor; the engine applies it after the leveler and before its limiter, so output peaks stay at volume × the output ceiling whatever the boost; until the loudness change it went into `cfg vol` after the limiter and needed a peak cap). Only in drive mode with sensors on; test mode decays to 0 dB.

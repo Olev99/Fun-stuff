@@ -148,7 +148,9 @@ function revReport(rv) {
         if (back) mR = Math.max(mR, q); else mF = Math.min(mF, q);
         if (process.env.DBG) console.log('  [' + r.name + '] dec t=' + x.t.toFixed(1) + (back ? ' bak' : ' frem') + ' u=' + x.dec.u.toFixed(2) + ' v=' + x.dec.v.toFixed(2) + ' T=' + x.dec.T.toFixed(1));
       }
-      if (x.dir === 'R') { maxSv = Math.max(maxSv, x.sv); maxThr = Math.max(maxThr, x.sthr); }
+      if (x.dir === 'R' && i && o[i - 1].dir === 'R') { // meldingen i selve skiftebildet er sendt før retningen ble satt
+        maxSv = Math.max(maxSv, x.sv); maxThr = Math.max(maxThr, x.sthr);
+      }
       if (x.v < 0 && (i === 0 || o[i - 1].v >= 0)) { // ny revers-episode
         e++; let j = i, found = null;
         while (j < o.length && o[j].v <= 0 && !(o[j].v === 0 && j > i)) { if (o[j].dir === 'R' && !found) found = o[j]; j++; }
@@ -231,6 +233,57 @@ function lagReport(res) {
     for (const x of mv) { run = x.sthr > 0.015 && x.sthr < 0.09 ? run + 1 : 0; if (run > 12) hov++; }
     check('gass: i bykjøring blir gassen ikke liggende rundt motorens slipp-terskler (> 0,2 s i 0,015-0,09: ' + (100 * hov / mv.length).toFixed(1) + ' % av tiden)', hov / mv.length < 0.01);
   }
+}
+
+// ---- stopp uten GPS (kø i tunnel, ingen GPS), respons, blokkert GPS og lyd som henger ----
+async function noGps(browser, url, watch) {
+  const run = async (segs, o) => {
+    const ctx = await browser.newContext(), p = await ctx.newPage(); watch(p);
+    await p.addInitScript(() => { window.__T = 0; performance.now = () => window.__T;
+      localStorage.setItem('m4cal', JSON.stringify({ t: Date.now(), F: [0, 0, -10], g: [0, 1, 0], gb: 0, b: 0, lag: 110 })); });
+    await p.goto(url);
+    const r = await p.evaluate(([segs, o]) => {
+      const M = window.__m4, S = M.S, st = M.st, out = []; let sd = 7, T = 0, v = 0, nf = 1000, nt = 250;
+      const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647 - 0.5;
+      st.core = { msg: () => {} }; st.mode = 'drive'; if (o.resp != null) M.setResp(o.resp);
+      for (const [dur, acc, gps] of segs) for (let k = 0; k < dur * 60; k++) {
+        T += 1000 / 60; window.__T = T; const nv = Math.max(0, v + acc / 60), a = (nv - v) * 60, w = nv > 0 ? 3 : 0.15; v = nv; // rotasjon som i kjøreloggen
+        const z = -(a + o.bias + rnd() * 0.2);
+        M.onMotion({ acceleration: { x: 0, y: 0, z: z }, accelerationIncludingGravity: { x: 0, y: 9.81, z: z }, rotationRate: { alpha: w * (1 + rnd()), beta: 0, gamma: 0 } });
+        if (T >= nf) { nf += 1000; if (gps) M.onGps({ timestamp: T, coords: { speed: v, accuracy: 8, heading: 90, latitude: 0, longitude: 0 } }); }
+        if (T >= nt) { nt += 250; M.driveTick(); }
+        if (k === Math.round(dur * 60) - 1) out.push({ v: v, est: S.vEst, thr: S.thr, tun: st.tunOn });
+      }
+      return out;
+    }, [segs, o]);
+    await ctx.close(); return r;
+  };
+  for (const bias of [0, 0.1]) {
+    const q = await run([[5, 0, 1], [10, 2, 1], [60, 0, 1], [10, 0, 0], [10, -2, 0], [60, 0, 0], [8, 1.5, 0], [20, 0, 1]], { bias: bias });
+    check('tunnelkø (skjevhet ' + bias + '): bilen står, appen viser under 0,5 m/s og klangen er på', q[5].est < 0.5 && q[5].tun, q[5].est.toFixed(2) + ' m/s');
+    check('tunnelkø (skjevhet ' + bias + '): kjører videre med riktig fart, klangen av når GPS er tilbake', Math.abs(q[6].est - q[6].v) < 1.5 && !q[7].tun && Math.abs(q[7].est - q[7].v) < 0.5, q[6].est.toFixed(1) + ' mot ' + q[6].v.toFixed(1));
+  }
+  const t = await run([[5, 0, 1], [15, 2, 1], [60, 0, 0]], { bias: 0 }); // jevn 108 km/t i tunnel leses aldri som stopp
+  check('tunnel i jevn 108 km/t: farten holdes', Math.abs(t[2].est - 30) < 2, t[2].est.toFixed(1) + ' m/s');
+  const n = await run([[5, 0, 0], [8, 1.5, 0], [20, 0, 0], [8, -1.5, 0], [60, 0, 0]], { bias: 0.1 });
+  check('helt uten GPS: stopp gir under 0,5 m/s', n[4].est < 0.5, n[4].est.toFixed(2) + ' m/s');
+  const R = []; for (const resp of [0, 1, 2]) R.push(await run([[5, 0, 1], [4, 2, 1], [1, 2.8, 1], [20, 0, 1], [3, -1, 1]], { bias: 0, resp: resp }));
+  const h = R.map((x) => x[2].thr), c = R.map((x) => x[3].thr);
+  check('respons: Ekte < Sporty < Vill ved 2,8 m/s², lik i jevn fart, slipp er slipp', h[0] < h[1] - 0.15 && h[1] < h[2] - 0.1 && Math.max(...c) - Math.min(...c) < 0.05 && R.every((x) => x[4].thr < 0.03), h.map((x) => x.toFixed(2)).join(' / ') + ', jevn ' + c.map((x) => x.toFixed(2)).join(' / '));
+  // ekte side uten posisjonstillatelse
+  const ctx = await browser.newContext({ permissions: ['accelerometer', 'gyroscope'] }), p = await ctx.newPage(); watch(p);
+  await p.goto(url); await p.click('#startDrive'); await p.waitForTimeout(5000);
+  const sys = await p.textContent('#stSys'); await p.click('#sensBtn'); await p.waitForTimeout(5000);
+  const msg = await p.textContent('#dpMsg');
+  check('blokkert GPS: status sier det, og Prøv igjen ender i et svar', /GPS blokkert/.test(sys) && /Mangler GPS/.test(msg), msg.slice(0, 40));
+  const fz = await p.evaluate(async () => {
+    const c = window.__m4.st.ctx, w = (ms) => new Promise((r) => setTimeout(r, ms)), s = c.suspend.bind(c); let n = 0;
+    c.suspend = () => { n++; delete c.currentTime; return s(); }; // omstart får klokka i gang igjen
+    const t = c.currentTime; Object.defineProperty(c, 'currentTime', { configurable: true, get: () => t });
+    await w(3500); return { n: n, state: c.state, sys: document.querySelector('#stSys').textContent };
+  });
+  check('lyd som henger (klokka står): startes på nytt én gang og går igjen', fz.n === 1 && fz.state === 'running' && /Lyd på/.test(fz.sys), JSON.stringify(fz));
+  await ctx.close();
 }
 
 // ---- ekte kjørelogg (valgfri): DRIVELOG=<fil> spilles gjennom fusjonen, med målt og med fast 1,0 s forsinkelse ----
@@ -590,6 +643,7 @@ async function peaks(browser, url, watch) {
     await pg.close();
   }
   check('revers: ingen konsollfeil', errs.length === 0, errs.slice(0, 3).join(' | '));
+  await noGps(browser, url, watch);
   // 4) GPS-forsinkelsen: bykjøring med kjent forsinkelse, og (valgfritt) eierens ekte logg
   const lr = await lagRuns(browser, url, watch);
   const dl = process.env.DRIVELOG && fs.existsSync(process.env.DRIVELOG) ? JSON.parse(fs.readFileSync(process.env.DRIVELOG, 'utf8')) : null;

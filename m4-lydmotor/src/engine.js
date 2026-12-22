@@ -45,7 +45,7 @@ class EngineCore {
       // lp2 10 kHz: mot en 192 kHz-referanse hadde 48 kHz-utgangen 3-4 dB for mye over 8 kHz (speiling, én-polsfiltre nær Nyquist);
       // andre pol gir ca. -2,5 dB der og koster 0,8 dB i 4-8 kHz.
       i4hk: { id: 'i4hk', name: 'BMW i4 M50 Harman Kardon', hp: 18, hp2: 18, eq: [60, 3, 0.8], lp: 12000, lp2: 10000, pre: 1.12, lim: 0.84, side: 0.6,
-        lowLd: 1.5, lev: [-16.5, 3, 15, 0.06, 0.8, 4, -11.5, 3] }
+        lowLd: 1.5, lev: [-16.5, 3, 15, 0.06, 0.8, 4, -11.5, 3], idle: 0.67 }
     };
   }
 
@@ -502,7 +502,7 @@ class EngineCore {
       if (thr > 0.8 && (this.kickT < 0.3 || rp < K.kickBelow)) {
         const lim = this.kickT < 0.3 ? K.kick : K.kick2;
         while (tgt > 1 && wr * r[tgt - 1] < lim && (tgt > 2 || this.v < 8)) tgt--;
-      } else if (thr > 0.45 && rp < tipR && wr * r[g - 1] < K.tipMax) tgt = g - 1;
+      } else if (thr > 0.45 && rp < tipR && wr * r[g - 1] < K.tipMax && (g > 2 || this.v < 4.5)) tgt = g - 1; // 1. gir på deltgass bare i krypefart
       else if (brake > 0.12) {
         const hi = m === 2 ? K.brkT : m === 1 ? K.brkS : K.brkC;
         const bR = sport ? K.brk0 + (hi - K.brk0) * Math.min(1, brake * 1.6) : hi;
@@ -707,7 +707,8 @@ class EngineCore {
     this.flap += (fl - this.flap) * (1 - Math.exp(-dt / (fl > this.flap ? 0.03 : 0.4)));
 
     // ---- demping (tomgang av når bilen står) ----
-    const mute = (!this.idleOn && this.v < 0.6 && thr < 0.03) ? 0 : 1;
+    // out.idle (valgfri): nivå på tomgang i ro (0,67 = -3,5 dB): uten veistøy var tomgangen nesten like høy som lett kjøring
+    const mute = this.v < 0.6 && thr < 0.03 ? (this.idleOn ? this.out.idle || 1 : 0) : 1;
     this.muteG += (mute - this.muteG) * (1 - Math.exp(-dt / 0.2));
 
     // ---- lydturtall (med drivlinjerykk og sperre-dipp) ----
