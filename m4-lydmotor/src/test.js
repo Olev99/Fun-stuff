@@ -721,7 +721,7 @@ if (require.main === module) {
   // ---- 14. lydstyrke (i4 HK, LUFS etter ITU-R BS.1770) ----
   // Eieren: "appen var veldig lav, og radioen veldig, veldig høy". Mål ved sidens standard (volum 0,8, Sport, burble 0,7):
   // full gass korttid (3 s) maks -15,5 til -12,5 LUFS (norsk DAB normaliseres til -15 LUFS, Spotify -14), lett last -24 til -18,5,
-  // tomgang -26 til -19 og minst 5 LU under full gass, rulling uten gass ikke under -36; sann topp i verste fall (volum 1) <= -1 dBTP;
+  // tomgang -27,5 eller høyere, minst 1,5 LU under lett last og 5 LU under full gass (out.idle: senket med vilje, ingen veistøy i ro), rulling uten gass ikke under -36; sann topp i verste fall (volum 1) <= -1 dBTP;
   // utjevneren stiger høyst 4,1 dB/s og høyst 1,5 dB de første 0,3 s etter et slipp (slippet skal høres, ikke pumpe).
   // Regresjonsport: FØR = origin/main før lydstyrkeendringen (samme måling): ingen scenario blir lavere, ingen løft over 6/10/16 LU
   // (full gass/lett last/rulling), støy mot tone (opPoint) ikke verre enn før (+0,5 dB).
@@ -738,12 +738,12 @@ if (require.main === module) {
       const lt = opPoint(p, O, rr(2000), 0.12, 3), co = opPoint(p, O, rr(2000), 0, 3);
       const now = [r.wot.S, r.wot.tp, r.light.I, r.coast.I, r.idle.I, r.worst.tp, lt.tn, co.tn], b = FOR[id];
       check0(pre + 'lydstyrke: full gass ' + f1(r.wot.S) + ', lett last ' + f1(r.light.I) + ', tomgang ' + f1(r.idle.I) + ', rulling ' + f1(r.coast.I) + ' LUFS innenfor målene',
-        r.wot.S >= -15.5 && r.wot.S <= -12.5 && r.light.I >= -24 && r.light.I <= -18.5 && r.idle.I >= -26 && r.idle.I <= -19 && r.idle.I <= r.wot.S - 5 && r.coast.I >= -36);
+        r.wot.S >= -15.5 && r.wot.S <= -12.5 && r.light.I >= -24 && r.light.I <= -18.5 && r.idle.I >= -27.5 && r.idle.I <= r.light.I - 1.5 && r.idle.I <= r.wot.S - 5 && r.coast.I >= -36);
       check0(pre + 'sann topp: full gass ' + f1(r.wot.tp) + ' dBTP, verste fall (volum 1) ' + f1(r.worst.tp) + ' dBTP (<= -1), utvalgstopp <= taket', r.worst.tp <= -1 && r.wot.tp <= -1 && r.worst.pk <= Math.fround(O.lim));
       check0(pre + 'utjevner: stiger høyst 4,1 dB/s (' + f1(r.pump.up) + '), +' + f1(r.pump.d03) + ' dB 0,3 s og +' + f1(r.pump.d2) + ' dB 2 s etter slipp (maks ' + f1(r.pump.max) + ' dB)', r.pump.up <= 4.1 && r.pump.d03 <= 1.5 && r.pump.max <= O.lev[2] + 0.01);
       const dl = now.map((x, i) => x - b[i]);
-      check0(pre + 'regresjonsport mot før: ingen scenario lavere, løft innenfor 6/10/16 LU, støy mot tone ikke verre',
-        [0, 2, 3, 4].every((i) => dl[i] >= -0.3) && dl[0] <= 6 && dl[2] <= 10 && dl[3] <= 16 && dl[6] <= 0.5 && dl[7] <= 0.5);
+      check0(pre + 'regresjonsport mot før: ingen scenario lavere (unntatt tomgang), løft innenfor 6/10/16 LU, støy mot tone ikke verre',
+        [0, 2, 3].every((i) => dl[i] >= -0.3) && dl[0] <= 6 && dl[2] <= 10 && dl[3] <= 16 && dl[6] <= 0.5 && dl[7] <= 0.5);
       tab.push(p.short.padEnd(16) + ['full gass', 'topp', 'lett', 'rulling', 'tomgang', 'verste topp', 'støy lett', 'støy rull'].map((k, i) => k + ' ' + f1(b[i]) + '>' + f1(now[i])).join(' | '));
     }
     console.log('\nLYDSTYRKE (LUFS/dBTP, før > nå, volum 0,8, i4 HK):\n' + tab.join('\n'));

@@ -16,8 +16,8 @@
     thrPed: 0, thrKey: 0, brake: 0, keyGas: false,
     tele: { rpm: 780, gear: 1, v: 0, load: 0, lim: false, shift: 0, ev: [] }, rpmD: 780, vD: 0,
     evText: '', evT: 0, tunManual: false, tunGps: false, tunMap: false, tunOn: false, wake: null, wakeT: -1e9,
-    resT: -1e9, resN: 0, drawT: 0, sys: '', vc: 2, vcDb: 0, vcT: 0, volSent: -1, gainSent: 1, muted: false, frames: 0, moveT: 0, touchT: 0,
-    cars: {}, audioSt: '' };
+    resT: -1e9, resN: 0, drawT: 0, sys: '', vc: 2, resp: 1, vcDb: 0, vcT: 0, volSent: -1, gainSent: 1, muted: false, frames: 0, moveT: 0, touchT: 0,
+    cars: {}, audioSt: '', clk: -1, clkT: 0, tickAt: 0 };
 
   // ---------- bilprofiler og lydanlegg ----------
   const PROFS = EngineCore.profiles(), OUTS = EngineCore.outputs();
@@ -32,7 +32,7 @@
   const bool = (x) => (typeof x === 'boolean' ? x : undefined);
   const CFG = { vol: num(0, 1), bur: num(0, 1), tunAmt: num(0, 1.5), idle: bool, tunGps: bool, tunMap: bool, ex: (x) => { const v = num(0, 2)(x); return v === undefined ? v : Math.round(v); },
     car: (x) => (PROFS[x] ? x : undefined), out: (x) => (OUTS[x] ? x : undefined), vc: (x) => { const v = num(0, 3)(x); return v === undefined ? v : Math.round(v); },
-    rec: bool, recPos: bool };
+    rec: bool, recPos: bool, resp: (x) => { const v = num(0, 2)(x); return v === undefined ? v : Math.round(v); } };
   const CAR_CFG = { vol: CFG.vol, bur: CFG.bur, ex: CFG.ex };
   function cleanCfg(c) {
     const o = {};
@@ -61,6 +61,7 @@
     if (c.recPos != null) $('#recPos').checked = c.recPos;
     if (c.ex != null) st.exMode = c.ex;
     if (c.vc != null) st.vc = c.vc;
+    if (c.resp != null) st.resp = c.resp;
     if (c.cars) st.cars = c.cars;
     if (c.car) st.car = c.car;
     if (c.out) st.outId = c.out;
@@ -73,7 +74,7 @@
     st.cars[st.car] = carPreset();
     store.set({ vol: +$('#vol').value, bur: +$('#bur').value, tunAmt: +$('#tunAmt').value, idle: $('#idle').checked,
       tunGps: $('#tunGps').checked, tunMap: $('#tunMap').checked, ex: st.exMode, car: st.car, out: st.outId,
-      vc: st.vc, rec: $('#rec').checked, recPos: $('#recPos').checked, cars: st.cars });
+      vc: st.vc, resp: st.resp, rec: $('#rec').checked, recPos: $('#recPos').checked, cars: st.cars });
   }
 
   // ---------- kjørelogg ----------
@@ -182,7 +183,7 @@
         if (typeof ch.dur === 'number') REC.dur = ch.dur;
       }
       REC.saved = REC.n; REC.gsaved = REC.gn; REC.esaved = REC.ev.length; REC.rewrite = trimmed;
-    } catch (e) {} finally { REC.ready = true; recEv('load', { build: BUILD, car: st.car, out: st.outId, ex: st.exMode, vc: st.vc }); recInfo(); }
+    } catch (e) {} finally { REC.ready = true; recEv('load', { build: BUILD, car: st.car, out: st.outId, ex: st.exMode, vc: st.vc, resp: st.resp }); recInfo(); }
   }
   async function recClear() {
     REC.n = 0; REC.gn = 0; REC.ev = []; REC.dur = 0; REC.last = 0; REC.saved = 0; REC.gsaved = 0; REC.esaved = 0; REC.rewrite = false;
@@ -200,7 +201,7 @@
   }
   function recSet(on) {
     if (on) recAlloc();
-    if (on && !REC.on) { REC.on = true; recEv('rec', { car: st.car, out: st.outId, mode: st.mode, ex: st.exMode, vc: st.vc, build: BUILD }); }
+    if (on && !REC.on) { REC.on = true; recEv('rec', { car: st.car, out: st.outId, mode: st.mode, ex: st.exMode, vc: st.vc, resp: st.resp, build: BUILD }); }
     else if (!on && REC.on) { recEv('rec', 0); REC.on = false; recPersist(); }
     $('#rec').checked = on;
   }
@@ -212,7 +213,7 @@
     for (const k of GCOLS) g[k] = col(REC.g ? REC.g[k] : null, REC.gn, k === 'lat' || k === 'lon' ? r6 : r3);
     return { format: 'lydmotor-logg', version: 2, build: BUILD, created: new Date().toISOString(), ua: navigator.userAgent,
       hz: 1000 / REC_MS, gpsLag: Math.round(S.lag), durMs: Math.round(REC.dur), pos: $('#recPos').checked,
-      state: { car: st.car, out: st.outId, mode: st.mode, ex: st.exMode, vc: st.vc, cfg: cleanCfg(store.get()), fwd: S.fwd, bias: S.bias, gBase: S.gBase, lag: Math.round(S.lag), lagN: S.lagN, lagOk: S.lagOk },
+      state: { car: st.car, out: st.outId, mode: st.mode, ex: st.exMode, vc: st.vc, resp: st.resp, cfg: cleanCfg(store.get()), fwd: S.fwd, bias: S.bias, gBase: S.gBase, lag: Math.round(S.lag), lagN: S.lagN, lagOk: S.lagOk },
       s: s, gps: g, ev: REC.ev };
   }
   // Fil til brukeren: delingsark på telefon (Arkiv/Meldinger), ellers vanlig nedlasting.
@@ -275,7 +276,7 @@
     if (st.started && c.out) send({ k: 'out', o: OUTS[st.outId] });
     if (c.tunGps === false) st.tunGps = false;
     if (c.tunMap === false) st.tunMap = false;
-    recSet($('#rec').checked); setVc(st.vc); setEx(st.exMode); applyTunnel(); // setEx -> pushCfg -> lagrer
+    recSet($('#rec').checked); setVc(st.vc); setResp(st.resp); setEx(st.exMode); applyTunnel(); // setEx -> pushCfg -> lagrer
   }
 
   // ---------- Media Session (låseskjerm, CarPlay «Spilles nå») ----------
@@ -422,15 +423,19 @@
   function sysTick() {
     const c = st.ctx, now = performance.now();
     if (!c) return;
-    const audioOk = c.state === 'running' && !(st.keep && st.keep.paused);
-    const aSt = c.state + (st.keep && st.keep.paused ? '/keep-pause' : '');
+    // «running», men lydklokka står: iOS sier lyden går uten at den gjør det. Hull mellom vaktene (skjult side) teller ikke.
+    if (c.currentTime !== st.clk || now - st.tickAt > 1000) { st.clk = c.currentTime; st.clkT = now; }
+    st.tickAt = now;
+    const frozen = c.state === 'running' && now - st.clkT > 1500;
+    const audioOk = c.state === 'running' && !frozen && !(st.keep && st.keep.paused);
+    const aSt = c.state + (frozen ? '/frozen' : '') + (st.keep && st.keep.paused ? '/keep-pause' : '');
     if (aSt !== st.audioSt) { st.audioSt = aSt; recEv('audio', aSt); }
     vcTick(now);
     recTick(now);
     if (now - (st.latT || 0) > 5000) { st.latT = now; showLatency(); } // utgangen kan skifte (CarPlay, Bluetooth)
     if (!document.hidden) {
       if (audioOk) st.resN = 0;
-      else if (now - st.resT > (st.resN > 5 ? 5000 : 1000)) { st.resT = now; st.resN++; resumeAudio(); }
+      else if (now - st.resT > (st.resN > 5 ? 5000 : 1000)) { st.resT = now; st.resN++; if (frozen) c.suspend().then(() => c.resume()).catch(() => {}); resumeAudio(); }
       if (!st.wake && now - st.wakeT > 10000) wakeLock();
     }
     // statusbrikker: grønn = ok, gul = venter/info, rød = feil
@@ -442,7 +447,7 @@
     ];
     if (S.on) {
       const age = now - S.lastGood;
-      parts.push(S.lastGood && age < 2500 ? ok('GPS OK') : !S.gpsSeen ? warn('GPS venter') : bad('GPS borte'));
+      parts.push(S.lastGood && age < 2500 ? ok('GPS OK') : S.gpsDenied ? bad('GPS blokkert') : !S.gpsSeen ? warn('GPS venter') : bad('GPS borte'));
       if (S.dir === 'R') parts.push(warn('Rygger'));
     }
     // trykkbare brikker (egen knapp, 44 px trykkflate): dempet fra låseskjerm/CarPlay, ny versjon
@@ -566,6 +571,16 @@ registerProcessor('m4-engine', M4Proc);`;
   }
   document.querySelectorAll('[data-vc]').forEach((b) => b.addEventListener('click', () => setVc(+b.dataset.vc)));
   setVc(st.vc);
+  // Respons: hvor mye gass en gitt akselerasjon gir (fuse). Jevn fart og slipp er like i alle tre.
+  const RESP = [1, 1.8, 2.8];
+  function setResp(m) {
+    if (st.resp !== m) recEv('resp', m);
+    st.resp = m;
+    document.querySelectorAll('[data-resp]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.resp === m)));
+    saveCfg();
+  }
+  document.querySelectorAll('[data-resp]').forEach((b) => b.addEventListener('click', () => setResp(+b.dataset.resp)));
+  setResp(st.resp);
   $('#vol').addEventListener('input', pushCfg);
   $('#bur').addEventListener('input', pushCfg);
   $('#idle').addEventListener('change', pushCfg);
@@ -690,7 +705,7 @@ registerProcessor('m4-engine', M4Proc);`;
     thr: 0, brk: 0, motionT: 0, motionSeen: false, gpsSeen: false, motionDenied: false,
     lat: null, lon: null, hdg: null, acc: null, accBase: 12, lastGood: 0, goodN: 0, everGood: false, vHold: 0, tickT: 0, uiT: 0,
     hist: [], fixNow: 0, rotHold: 0, gRef: null, offT: 0, grade: 0, gBase: 0, saveT: 0,
-    dir: 'F', rI: 0, heldT: 0, rv0: null, rvA: null, rvP: null, rvB: 0, rvLast: null, aRaw: NaN, aLin: NaN, rot: 0, lift: false,
+    dir: 'F', rI: 0, heldT: 0, rv0: null, rvA: null, rvP: null, rvB: 0, rvLast: null, aRaw: NaN, aLin: NaN, rot: 0, rotM: NaN, stillT: 0, stopT: 0, watch: null, gpsDenied: false, lift: false,
     lag: 120, lagN: 0, lagOk: false, lagA: [], lagF: [], cumA: 0, badN: 0, lagAT: 0, lagT: 0, lagPend: null };
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const nrm = (a) => Math.hypot(a[0], a[1], a[2]);
@@ -817,7 +832,14 @@ registerProcessor('m4-engine', M4Proc);`;
     lagRec(performance.now(), held || !h || !S.fwd || sg < 0 ? null : aLong, dt);
     S.aF += ((held ? 0 : sg * aLong) - S.aF) * Math.min(1, dt / 0.035);
     let v = S.vEst + S.aF * dt;
-    if (st.tunGps || st.tunMap) v += (S.vHold - v) * dt / 25; // uten GPS: ikke la integrasjonen drive av gårde
+    if (st.tunGps || st.tunMap) { // uten GPS: ikke la integrasjonen drive av gårde; tydelig gass og brems flytter også holdefarten
+      if (Math.abs(S.aF) > 0.5) S.vHold = clamp(S.vHold + S.aF * dt, 0, 90);
+      v += (S.vHold - v) * dt / 25;
+    }
+    // Uten GPS: helt rolig telefon i 2 s = bilen står. Kjøreloggen: rotasjon under 0,26 °/s i ro, over 0,9 i fart (99 %).
+    // Bare under 8 m/s, så en svært jevn motorvei aldri kan leses som stopp.
+    S.stillT = !held && S.rotM < 0.4 && Math.abs(S.aF) < 0.4 && v < 8 && performance.now() - S.lastGood > 2500 ? S.stillT + dt : 0;
+    if (S.stillT > 2) { v = 0; S.vHold = 0; }
     // GPS sier stopp: hold farten på null, men ikke når akselerometeret ser at vi kjører av gårde (GPS-farten er litt gammel)
     if (S.gpsV !== null && S.gpsV < 0.3 && performance.now() - S.lastGood < 2500 && S.aF < 0.4) v = 0;
     S.vEst = v = clamp(v, 0, 90);
@@ -827,14 +849,16 @@ registerProcessor('m4-engine', M4Proc);`;
     const aAvail = Math.min(9.5, 344000 / (1750 * Math.max(v, 4)));
     // Bakke: tyngdekraftens bidrag langs veien. Opp: trengs gass for å holde farten; ned: holde farten er å slippe.
     const aEff = S.aF + (v > 2 ? 9.81 * S.grade * sg : 0);
+    // full forsterkning først fra 1 m/s², så støy og jevn fart ikke gir mer gass (og girjakt)
+    const kR = sg < 0 ? 1 : 1 + (RESP[st.resp] - 1) * clamp(aEff, 0, 1); // rygging: alltid rolig
     let t;
     // elbil: regenerering ved slipp = motorbrems. Slipp under -0,35 m/s², ut av slipp over -0,2 (hysterese mot støy).
     S.lift = v >= 0.5 && (aEff < -0.35 || (S.lift && aEff < -0.2));
-    if (v < 0.5) t = clamp(S.aF / 4, 0, 1);
+    if (v < 0.5) t = clamp(S.aF * kR / 4, 0, 1);
     else if (S.lift) t = 0;
     // Ellers minst 0,1: gassen skal aldri ligge rundt motorens slipp-terskler (0,05 inn, 0,08 ut). I bykjøring med
     // -0,35..0 m/s² ga den gamle formelen 0,03-0,10 og girjakt (kjøreloggen: 2>3>2 ved 9 m/s); +0.04: jevn fart.
-    else t = Math.max(0.1, Math.pow(clamp(1.3 * (aEff + aDrag) / aAvail + 0.04, 0, 1), 0.8));
+    else t = Math.max(0.1, Math.pow(clamp(1.3 * (aEff * kR + aDrag) / aAvail + 0.04, 0, 1), 0.8));
     const b = v > 0.5 ? clamp((-S.aF - 2.0) / 5, 0, 1) : 0; // hardere enn vanlig regen regnes som brems
     if (!held) {
       S.thr += (t - S.thr) * Math.min(1, dt / (t > S.thr ? 0.03 : 0.08));
@@ -905,7 +929,7 @@ registerProcessor('m4-engine', M4Proc);`;
 
   function onGps(pos) {
     const c = pos.coords, now = performance.now(), t = pos.timestamp / 1000;
-    S.gpsSeen = true;
+    S.gpsSeen = true; S.gpsDenied = false;
     const acc = c.accuracy || 999;
     const hasV = c.speed != null && !isNaN(c.speed) && c.speed >= 0;
     const good = hasV && acc <= Math.max(35, 2.5 * S.accBase);
@@ -961,7 +985,7 @@ registerProcessor('m4-engine', M4Proc);`;
     $('#dpGps').textContent = good ? 'OK, ±' + Math.round(acc) + ' m' : hasV ? 'Svakt, ±' + Math.round(acc) + ' m' : 'Gir ikke fart';
   }
   function onGpsErr(err) {
-    S.goodN = 0;
+    S.goodN = 0; S.gpsDenied = err.code === 1;
     $('#dpGps').textContent = err.code === 1 ? 'Blokkert. Tillat posisjon for Safari (Innstillinger › Personvern › Stedstjenester) og last siden på nytt.'
       : err.code === 2 ? 'Ingen posisjon tilgjengelig. Sjekk at Stedstjenester er på.' : 'Venter på GPS-signal …';
     recEv('gpsErr', err.code);
@@ -976,6 +1000,7 @@ registerProcessor('m4-engine', M4Proc);`;
     // Telefonen dreies raskt (tas ut av holderen, slag): ikke tolk rykkene som gass eller brems.
     const rr = e.rotationRate;
     S.rot = rr ? Math.hypot(rr.alpha || 0, rr.beta || 0, rr.gamma || 0) : NaN;
+    S.rotM = S.rotM === S.rotM ? S.rotM + (S.rot - S.rotM) * Math.min(1, dt / 0.7) : S.rot; // snitt over ca. 0,7 s
     if (S.rot > 80) S.rotHold = now + 700;
     const held = now < S.rotHold;
     let lin, g; const osLin = !!(a && a.x != null);
@@ -1023,8 +1048,9 @@ registerProcessor('m4-engine', M4Proc);`;
     if ($('#tunGps').checked && S.everGood) {
       const age = now - S.lastGood;
       if (!st.tunGps && age > 2200 && S.vEst > 4) { st.tunGps = true; S.vHold = S.vEst; applyTunnel(); }
-      // sikkerhetsnett: står bilen stille lenge uten GPS, er det neppe en tunnel vi kjører i
-      if (st.tunGps && S.vEst < 0.5 && age > 20000) { st.tunGps = false; applyTunnel(); }
+      // sikkerhetsnett: står bilen stille i to minutter uten GPS, er det neppe en tunnel (kø i tunnel beholder klangen)
+      S.stopT = S.vEst < 0.5 ? S.stopT + dt : 0;
+      if (st.tunGps && S.stopT > 120 && age > 20000) { st.tunGps = false; applyTunnel(); }
     }
     mapDeadReckon(dt, now);
     $('#dpMot').textContent = S.motionDenied ? 'Avslått. Bruker bare GPS (tregere).' : !S.motionSeen ? 'Venter …' : !motionLive ? 'Stoppet' : now < S.rotHold ? 'Telefonen beveges, gass holdes' : S.fwd ? 'Kalibrert' : 'Kalibrerer: gi gass rett frem';
@@ -1050,26 +1076,36 @@ registerProcessor('m4-engine', M4Proc);`;
     const ok = await (motionP || askMotion());
     S.motionDenied = !ok;
     if (ok) addEventListener('devicemotion', onMotion);
-    else { $('#dpMsg').innerHTML = '<span class="warn">Bevegelsessensoren er avslått.</span> Lyden følger bare GPS (tregere). Trykk Prøv igjen og svar Tillat; har du svart Ikke tillat, lukk fanen og åpne siden på nytt.'; $('#sensBtn').hidden = false; $('#sensBtn').textContent = 'Prøv igjen'; S.retry = true; }
-    if (navigator.geolocation) {
-      try { navigator.geolocation.watchPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 }); }
-      catch (e) { $('#dpGps').textContent = 'Blokkert'; }
-    } else $('#dpGps').textContent = 'Ikke støttet';
+    else motDenied();
+    startGps();
     setInterval(driveTick, 250);
     wakeLock();
-    setTimeout(() => {
-      if (S.motionDenied && S.gpsSeen) return; // avslag-meldingen over står
-      const miss = [!S.gpsSeen ? 'GPS' : '', !S.motionSeen ? 'bevegelsesdata' : ''].filter(Boolean);
-      if (miss.length) {
-        $('#dpMsg').innerHTML = '<span class="warn">Mangler ' + miss.join(' og ') + '.</span> Sensorer virker bare når siden er åpnet i Safari fra sin egen https-adresse, og du har svart ja på spørsmålene. Bruk testmodus her.';
-        $('#sensBtn').hidden = false; $('#sensBtn').textContent = 'Prøv igjen'; S.retry = true;
-      } else $('#dpMsg').textContent = 'Sensorer aktive. Første gang du gir gass rett frem, lærer appen hvilken vei som er fremover. La skjermen stå på.';
-    }, 4500);
+    setTimeout(sensReport, 4500);
+  }
+  function motDenied() {
+    $('#dpMsg').innerHTML = '<span class="warn">Bevegelsessensoren er avslått.</span> Lyden følger bare GPS (tregere). Trykk Prøv igjen og svar Tillat; har du svart Ikke tillat, lukk fanen og åpne siden på nytt.'; $('#sensBtn').hidden = false; $('#sensBtn').textContent = 'Prøv igjen'; S.retry = true;
+  }
+  function startGps() {
+    if (navigator.geolocation) {
+      if (S.watch !== null) navigator.geolocation.clearWatch(S.watch);
+      try { S.watch = navigator.geolocation.watchPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 }); }
+      catch (e) { $('#dpGps').textContent = 'Blokkert'; }
+    } else $('#dpGps').textContent = 'Ikke støttet';
+  }
+  function sensReport() {
+    if (S.motionDenied && S.gpsSeen) return motDenied();
+    const miss = [!S.gpsSeen ? 'GPS' : '', !S.motionSeen ? 'bevegelsesdata' : ''].filter(Boolean);
+    if (miss.length) {
+      $('#dpMsg').innerHTML = '<span class="warn">Mangler ' + miss.join(' og ') + '.</span> Sensorer virker bare når siden er åpnet i Safari fra sin egen https-adresse, og du har svart ja på spørsmålene. Bruk testmodus her.';
+      $('#sensBtn').hidden = false; $('#sensBtn').textContent = 'Prøv igjen'; S.retry = true;
+    } else { $('#sensBtn').hidden = true; S.retry = false; $('#dpMsg').textContent = 'Sensorer aktive. Første gang du gir gass rett frem, lærer appen hvilken vei som er fremover. La skjermen stå på.'; }
   }
   $('#sensBtn').addEventListener('click', () => {
     if (S.retry) { // nytt forsøk: be om bevegelse på nytt i dette trykket
       askMotion().then((ok) => { S.motionDenied = !ok; if (ok) { removeEventListener('devicemotion', onMotion); addEventListener('devicemotion', onMotion); } });
+      startGps();
       $('#dpMsg').textContent = 'Prøver igjen …';
+      setTimeout(sensReport, 4500);
       return;
     }
     enableSensors(askMotion());
@@ -1301,7 +1337,7 @@ registerProcessor('m4-engine', M4Proc);`;
   requestAnimationFrame(draw);
 
   // for automatisk test
-  window.__m4 = { st: st, S: S, MAP: MAP, fuse: fuse, onGps: onGps, onMotion: onMotion, calReset: calReset, sysTick: sysTick, driveTick: driveTick, lagEst: lagEst, mapMatch: mapMatch, wayRemain: wayRemain, mapUpdate: mapUpdate,
+  window.__m4 = { st: st, S: S, MAP: MAP, fuse: fuse, onGps: onGps, onMotion: onMotion, calReset: calReset, sysTick: sysTick, driveTick: driveTick, setResp: setResp, RESP: RESP, lagEst: lagEst, mapMatch: mapMatch, wayRemain: wayRemain, mapUpdate: mapUpdate,
     BUILD: BUILD, REC: REC, recSet: recSet, logData: logData, recPersist: recPersist, recLoad: recLoad, effVol: effVol, vcGain: vcGain, tunK: tunK, vcTick: vcTick, VC_DB: VC_DB, TUN: TUN, TUN_PK: TUN_PK, PEAK_MAX: PEAK_MAX,
     buildGraph: buildGraph, setMuted: setMuted, SW: SW, cleanCfg: cleanCfg, importCfg: importCfg, setCar: setCar, saveCfg: saveCfg, store: store };
 })();
